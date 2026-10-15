@@ -1,0 +1,15 @@
+# Dependências
+node_modules/
+
+# Expo
+.expo/
+expo-env.d.ts
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Arquivos do sistema
+.DS_Store
+Thumbs.db
