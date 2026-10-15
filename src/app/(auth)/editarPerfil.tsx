@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -8,22 +8,40 @@ import {
   StyleSheet,
   ScrollView,
   Switch,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import MaterialIcons from "@react-native-vector-icons/material-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { updateProfile } from "firebase/auth";
 
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
+import { autenticacao } from "@/services/Firebase";
+
+// Tipo das preferências salvas no dispositivo
+type PreferenciasPerfil = {
+  apelido: string;
+  dataNascimento: string;
+  lembretes: boolean;
+  temaEscuro: boolean;
+  horario: string;
+};
 
 export default function EditarPerfil() {
   const router = useRouter();
-  const { usuarioContexto } = useAutenticacao();
+
+  const {
+    usuarioContexto,
+    logarContexto,
+    carregando,
+  } = useAutenticacao();
 
   // Informações pessoais
-  const [nome, setNome] = useState(usuarioContexto?.nome ?? "");
+  const [nome, setNome] = useState("");
   const [apelido, setApelido] = useState("");
   const [dataNascimento, setDataNascimento] = useState("");
 
@@ -32,15 +50,89 @@ export default function EditarPerfil() {
   const [temaEscuro, setTemaEscuro] = useState(true);
   const [horario, setHorario] = useState("20:00");
 
+  // Estados de carregamento
+  const [carregandoPreferencias, setCarregandoPreferencias] =
+    useState(true);
+
+  const [salvando, setSalvando] = useState(false);
+
+  // Chave que identifica as preferências de cada usuário
+  const chavePreferencias = usuarioContexto?.codigo
+    ? `diarioDigital:perfil:${usuarioContexto.codigo}`
+    : null;
+
+  // Atualiza o nome quando os dados do usuário estiverem disponíveis
+  useEffect(() => {
+    if (usuarioContexto) {
+      setNome(usuarioContexto.nome ?? "");
+    }
+  }, [usuarioContexto?.codigo, usuarioContexto?.nome]);
+
+  // Carregar preferências salvas
+  useEffect(() => {
+    let ativo = true;
+
+    async function carregarPreferencias() {
+      setCarregandoPreferencias(true);
+
+      try {
+        if (!chavePreferencias) {
+          return;
+        }
+
+        const dadosSalvos =
+          await AsyncStorage.getItem(chavePreferencias);
+
+        if (!ativo || !dadosSalvos) {
+          return;
+        }
+
+        const preferencias: PreferenciasPerfil =
+          JSON.parse(dadosSalvos);
+
+        setApelido(preferencias.apelido ?? "");
+        setDataNascimento(preferencias.dataNascimento ?? "");
+        setLembretes(preferencias.lembretes ?? false);
+        setTemaEscuro(preferencias.temaEscuro ?? true);
+        setHorario(preferencias.horario ?? "20:00");
+      } catch (erro) {
+        console.error(
+          "Erro ao carregar as preferências:",
+          erro
+        );
+
+        if (ativo) {
+          Alert.alert(
+            "Erro",
+            "Não foi possível carregar suas preferências."
+          );
+        }
+      } finally {
+        if (ativo) {
+          setCarregandoPreferencias(false);
+        }
+      }
+    }
+
+    carregarPreferencias();
+
+    return () => {
+      ativo = false;
+    };
+  }, [chavePreferencias]);
+
   // Validar a data de nascimento
   function validarData(data: string) {
-    if (!data.trim()) return true;
+    if (!data.trim()) {
+      return true;
+    }
 
     if (!/^\d{2}\/\d{2}\/\d{4}$/.test(data)) {
       return false;
     }
 
     const [dia, mes, ano] = data.split("/").map(Number);
+
     const dataInformada = new Date(ano, mes - 1, dia);
 
     return (
@@ -57,7 +149,12 @@ export default function EditarPerfil() {
   }
 
   // Salvar as alterações
-  function salvarAlteracoes() {
+  async function salvarAlteracoes() {
+    if (salvando || carregandoPreferencias) {
+      return;
+    }
+
+    // Validar o nome
     if (!nome.trim()) {
       Alert.alert(
         "Campo obrigatório",
@@ -66,6 +163,7 @@ export default function EditarPerfil() {
       return;
     }
 
+    // Validar a data de nascimento
     if (!validarData(dataNascimento)) {
       Alert.alert(
         "Data inválida",
@@ -74,6 +172,7 @@ export default function EditarPerfil() {
       return;
     }
 
+    // Validar o horário quando os lembretes estiverem ativados
     if (lembretes && !validarHorario(horario)) {
       Alert.alert(
         "Horário inválido",
@@ -82,19 +181,87 @@ export default function EditarPerfil() {
       return;
     }
 
-    /*
-      O próximo passo será integrar o salvamento
-      ao Firebase e ao armazenamento das preferências.
-    */
+    // Verificar se existe um usuário identificado
+    if (!usuarioContexto?.codigo || !chavePreferencias) {
+      Alert.alert(
+        "Erro",
+        "Não foi possível identificar o usuário conectado."
+      );
+      return;
+    }
 
-    Alert.alert(
-      "Validação concluída",
-      "Os campos foram validados. O salvamento permanente ainda precisa ser implementado."
-    );
+    const usuarioFirebase = autenticacao.currentUser;
+
+    // Confirmar que o usuário do Firebase corresponde ao contexto
+    if (
+      !usuarioFirebase ||
+      usuarioFirebase.uid !== usuarioContexto.codigo
+    ) {
+      Alert.alert(
+        "Sessão inválida",
+        "Faça login novamente para editar seu perfil."
+      );
+      return;
+    }
+
+    setSalvando(true);
+
+    try {
+      // 1. Atualizar o nome no Firebase Authentication
+      await updateProfile(usuarioFirebase, {
+        displayName: nome.trim(),
+      });
+
+      // 2. Atualizar o nome no contexto da aplicação
+      await logarContexto({
+        ...usuarioContexto,
+        nome: nome.trim(),
+      });
+
+      // 3. Organizar as preferências
+      const preferencias: PreferenciasPerfil = {
+        apelido: apelido.trim(),
+        dataNascimento: dataNascimento.trim(),
+        lembretes,
+        temaEscuro,
+        horario: horario.trim(),
+      };
+
+      // 4. Salvar as preferências no dispositivo
+      await AsyncStorage.setItem(
+        chavePreferencias,
+        JSON.stringify(preferencias)
+      );
+
+      // 5. Informar que as alterações foram salvas
+      Alert.alert(
+        "Perfil atualizado!",
+        "Suas informações foram salvas com sucesso.",
+        [
+          {
+            text: "OK",
+            onPress: () => router.back(),
+          },
+        ]
+      );
+    } catch (erro) {
+      console.error("Erro ao salvar o perfil:", erro);
+
+      Alert.alert(
+        "Erro ao salvar",
+        "Não foi possível salvar todas as informações. Verifique sua conexão e tente novamente."
+      );
+    } finally {
+      setSalvando(false);
+    }
   }
 
   // Cancelar a edição
   function cancelarEdicao() {
+    if (salvando) {
+      return;
+    }
+
     Alert.alert(
       "Cancelar edição",
       "Deseja descartar as alterações realizadas?",
@@ -117,6 +284,58 @@ export default function EditarPerfil() {
     Alert.alert(
       "Foto de perfil",
       "A seleção de imagens será implementada posteriormente."
+    );
+  }
+
+  // Aguardar a verificação da sessão
+  if (carregando || carregandoPreferencias) {
+    return (
+      <SafeAreaView style={estilos.container}>
+        <LinearGradient
+          colors={[Cores.fundo2, Cores.fundo1]}
+          style={estilos.carregamento}
+        >
+          <ActivityIndicator
+            size="large"
+            color={Cores.border1}
+          />
+
+          <Text style={estilos.textoCarregamento}>
+            Carregando seu perfil...
+          </Text>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
+
+  // Evitar editar sem uma conta identificada
+  if (!usuarioContexto) {
+    return (
+      <SafeAreaView style={estilos.container}>
+        <LinearGradient
+          colors={[Cores.fundo2, Cores.fundo1]}
+          style={estilos.carregamento}
+        >
+          <MaterialIcons
+            name="person-outline"
+            size={50}
+            color={Cores.border1}
+          />
+
+          <Text style={estilos.textoCarregamento}>
+            Não foi possível carregar seu perfil.
+          </Text>
+
+          <Pressable
+            onPress={() => router.replace("/login")}
+            style={estilos.botaoVoltarLogin}
+          >
+            <Text style={estilos.textoBotaoVoltarLogin}>
+              Voltar para o login
+            </Text>
+          </Pressable>
+        </LinearGradient>
+      </SafeAreaView>
     );
   }
 
@@ -328,7 +547,7 @@ export default function EditarPerfil() {
 
               <TextInput
                 style={estilos.input}
-                value={usuarioContexto?.email ?? ""}
+                value={usuarioContexto.email ?? ""}
                 editable={false}
                 placeholder="E-mail não disponível"
                 placeholderTextColor={Cores.basic}
@@ -488,9 +707,12 @@ export default function EditarPerfil() {
           {/* Botão salvar */}
           <Pressable
             onPress={salvarAlteracoes}
+            disabled={salvando || carregandoPreferencias}
             style={({ pressed }) => [
               estilos.areaBotao,
               pressed && estilos.pressionado,
+              (salvando || carregandoPreferencias) &&
+                estilos.botaoDesabilitado,
             ]}
           >
             <LinearGradient
@@ -499,14 +721,23 @@ export default function EditarPerfil() {
               end={{ x: 1, y: 0 }}
               style={estilos.botaoSalvar}
             >
-              <MaterialIcons
-                name="check-circle-outline"
-                size={23}
-                color={Cores.fundo2}
-              />
+              {salvando ? (
+                <ActivityIndicator
+                  color={Cores.fundo2}
+                  size="small"
+                />
+              ) : (
+                <MaterialIcons
+                  name="check-circle-outline"
+                  size={23}
+                  color={Cores.fundo2}
+                />
+              )}
 
               <Text style={estilos.textoBotaoSalvar}>
-                Salvar alterações
+                {salvando
+                  ? "Salvando..."
+                  : "Salvar alterações"}
               </Text>
             </LinearGradient>
           </Pressable>
@@ -514,9 +745,11 @@ export default function EditarPerfil() {
           {/* Botão cancelar */}
           <Pressable
             onPress={cancelarEdicao}
+            disabled={salvando}
             style={({ pressed }) => [
               estilos.botaoCancelar,
               pressed && estilos.pressionado,
+              salvando && estilos.botaoDesabilitado,
             ]}
           >
             <Text style={estilos.textoBotaoCancelar}>
@@ -551,6 +784,37 @@ const estilos = StyleSheet.create({
 
   fundo: {
     flex: 1,
+  },
+
+  carregamento: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 25,
+    gap: 15,
+  },
+
+  textoCarregamento: {
+    color: Cores.basic,
+    fontSize: Fontes.medio1,
+    fontFamily: Fontes.baseRegular,
+    textAlign: "center",
+  },
+
+  botaoVoltarLogin: {
+    backgroundColor: Cores.cards,
+    borderWidth: 1,
+    borderColor: Cores.border1,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    marginTop: 8,
+  },
+
+  textoBotaoVoltarLogin: {
+    color: Cores.basic,
+    fontSize: Fontes.medio1,
+    fontFamily: Fontes.baseBold,
   },
 
   rolagem: {
@@ -882,6 +1146,10 @@ const estilos = StyleSheet.create({
     color: Cores.basic,
     fontSize: Fontes.medio1,
     fontFamily: Fontes.baseBold,
+  },
+
+  botaoDesabilitado: {
+    opacity: 0.6,
   },
 
   pressionado: {

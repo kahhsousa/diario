@@ -5,8 +5,10 @@ import {
   StyleSheet,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 
+import { useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Href } from "expo-router";
@@ -17,18 +19,41 @@ import { Fontes } from "@/constants/Fontes";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
 
 export default function Perfil() {
-  const { usuarioContexto, deslogar, deslogarContexto } =
-    useAutenticacao();
+  const {
+    usuarioContexto,
+    deslogar,
+    deslogarContexto,
+    carregando,
+  } = useAutenticacao();
 
+  const [saindo, setSaindo] = useState(false);
+
+  // Encerra a sessão do usuário.
   async function sair() {
-    const retorno = await deslogar();
+    if (saindo) return;
 
-    if (retorno === "sucesso") {
-      await deslogarContexto();
-      router.replace("/login" as Href);
+    setSaindo(true);
+
+    try {
+      const retorno = await deslogar();
+
+      if (retorno.sucesso) {
+        await deslogarContexto();
+        router.replace("/login" as Href);
+      } else {
+        Alert.alert("Erro ao sair", retorno.mensagem);
+      }
+    } catch {
+      Alert.alert(
+        "Erro",
+        "Não foi possível encerrar sua sessão. Tente novamente."
+      );
+    } finally {
+      setSaindo(false);
     }
   }
 
+  // Solicita confirmação antes de encerrar a sessão.
   function confirmarSaida() {
     Alert.alert(
       "Sair da conta",
@@ -47,15 +72,59 @@ export default function Perfil() {
     );
   }
 
+  // Exibe informações sobre o aplicativo.
   function mostrarInformacoes() {
     Alert.alert(
-      "Sobre seus dados",
-      "O Diário Digital foi desenvolvido para ajudar você a registrar seus sentimentos e acompanhar suas emoções."
+      "Sobre o Diário Digital",
+      "O Diário Digital foi desenvolvido como um espaço para registrar pensamentos, reconhecer sentimentos e acompanhar as próprias emoções."
     );
   }
 
+  // Abre a tela de edição do perfil.
   function editarPerfil() {
     router.push("/(auth)/editarPerfil");
+  }
+
+  // Aguarda a restauração da sessão.
+  if (carregando) {
+    return (
+      <SafeAreaView style={estilos.carregando}>
+        <ActivityIndicator
+          size="large"
+          color={Cores.border2}
+        />
+
+        <Text style={estilos.textoCarregando}>
+          Carregando perfil...
+        </Text>
+      </SafeAreaView>
+    );
+  }
+
+  // Evita exibir um perfil sem usuário autenticado.
+  if (!usuarioContexto) {
+    return (
+      <SafeAreaView style={estilos.carregando}>
+        <MaterialIcons
+          name="account-circle"
+          size={55}
+          color={Cores.border2}
+        />
+
+        <Text style={estilos.textoCarregando}>
+          Nenhum usuário conectado.
+        </Text>
+
+        <Pressable
+          onPress={() => router.replace("/login" as Href)}
+          style={estilos.botaoLogin}
+        >
+          <Text style={estilos.textoBotaoLogin}>
+            Ir para o login
+          </Text>
+        </Pressable>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -73,7 +142,6 @@ export default function Perfil() {
           pointerEvents="none"
         />
 
-        {/* Conteúdo rolável */}
         <ScrollView
           style={estilos.rolagem}
           contentContainerStyle={estilos.conteudo}
@@ -81,14 +149,16 @@ export default function Perfil() {
         >
           {/* Cabeçalho */}
           <View style={estilos.cabecalho}>
-            <Text style={estilos.titulo}>MEU PERFIL</Text>
+            <Text style={estilos.titulo}>
+              MEU PERFIL
+            </Text>
 
             <Text style={estilos.subtitulo}>
               Sua conta e suas preferências.
             </Text>
           </View>
 
-          {/* Cartão de usuário */}
+          {/* Cartão do usuário */}
           <View style={estilos.cardPerfil}>
             <LinearGradient
               colors={[Cores.border1, Cores.border2]}
@@ -108,14 +178,14 @@ export default function Perfil() {
                 style={estilos.nomeUsuario}
                 numberOfLines={2}
               >
-                {usuarioContexto?.nome || "Usuário"}
+                {usuarioContexto.nome?.trim() || "Usuário"}
               </Text>
 
               <Text
                 style={estilos.emailUsuario}
                 numberOfLines={2}
               >
-                {usuarioContexto?.email || "E-mail não disponível"}
+                {usuarioContexto.email || "E-mail não disponível"}
               </Text>
 
               <View style={estilos.identificacao}>
@@ -152,7 +222,7 @@ export default function Perfil() {
             </View>
           </View>
 
-          {/* Resumo */}
+          {/* Resumo do diário */}
           <Text style={estilos.tituloSecao}>
             SEU DIÁRIO
           </Text>
@@ -185,7 +255,10 @@ export default function Perfil() {
 
           <View style={estilos.cardOpcoes}>
             <Pressable
-              style={estilos.opcao}
+              style={({ pressed }) => [
+                estilos.opcao,
+                pressed && estilos.botaoPressionado,
+              ]}
               onPress={mostrarInformacoes}
               accessibilityRole="button"
             >
@@ -231,31 +304,39 @@ export default function Perfil() {
                 </Text>
 
                 <Text style={estilos.descricaoOpcao}>
-                  Seus relatos são pessoais. Mantenha seu acesso
-                  protegido.
+                  Seus relatos são pessoais. Proteja o acesso
+                  à sua conta e ao seu dispositivo.
                 </Text>
               </View>
             </View>
           </View>
 
-          {/* Botão sair */}
+          {/* Botão de sair */}
           <Pressable
             onPress={confirmarSaida}
+            disabled={saindo}
             style={({ pressed }) => [
               estilos.areaBotaoSair,
               pressed && estilos.botaoPressionado,
+              saindo && estilos.botaoDesabilitado,
             ]}
             accessibilityRole="button"
           >
-            <MaterialIcons
-              name="logout"
-              size={22}
-              color={Cores.basic}
-            />
+            {saindo ? (
+              <ActivityIndicator color={Cores.basic} />
+            ) : (
+              <>
+                <MaterialIcons
+                  name="logout"
+                  size={22}
+                  color={Cores.basic}
+                />
 
-            <Text style={estilos.textoBotaoSair}>
-              Sair da conta
-            </Text>
+                <Text style={estilos.textoBotaoSair}>
+                  Sair da conta
+                </Text>
+              </>
+            )}
           </Pressable>
 
           {/* Rodapé */}
@@ -286,6 +367,38 @@ const estilos = StyleSheet.create({
 
   fundo: {
     flex: 1,
+  },
+
+  carregando: {
+    flex: 1,
+    backgroundColor: Cores.fundo2,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 15,
+    padding: 25,
+  },
+
+  textoCarregando: {
+    color: Cores.basic,
+    fontSize: Fontes.medio1,
+    fontFamily: Fontes.baseRegular,
+    textAlign: "center",
+  },
+
+  botaoLogin: {
+    backgroundColor: Cores.fundo1,
+    borderWidth: 1,
+    borderColor: Cores.border2,
+    borderRadius: 12,
+    paddingHorizontal: 25,
+    paddingVertical: 12,
+    marginTop: 5,
+  },
+
+  textoBotaoLogin: {
+    color: Cores.basic,
+    fontSize: Fontes.medio1,
+    fontFamily: Fontes.baseBold,
   },
 
   rolagem: {
@@ -350,7 +463,7 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
-  // Cartão de usuário
+  // Cartão do usuário
   cardPerfil: {
     flexDirection: "row",
     alignItems: "center",
@@ -403,7 +516,7 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
   },
 
-  // Botão editar perfil
+  // Botão de editar
   botaoEditar: {
     flexDirection: "row",
     alignItems: "center",
@@ -519,7 +632,7 @@ const estilos = StyleSheet.create({
     backgroundColor: Cores.borderInput,
   },
 
-  // Botão sair
+  // Botão de sair
   areaBotaoSair: {
     flexDirection: "row",
     alignItems: "center",
@@ -536,6 +649,10 @@ const estilos = StyleSheet.create({
     color: Cores.basic,
     fontSize: Fontes.medio2,
     fontFamily: Fontes.baseBold,
+  },
+
+  botaoDesabilitado: {
+    opacity: 0.6,
   },
 
   botaoPressionado: {

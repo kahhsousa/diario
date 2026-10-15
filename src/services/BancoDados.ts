@@ -94,3 +94,29 @@ export function atualizarRegistro(
     ]
   );
 }
+
+// Busca um registro específico pertencente ao usuário autenticado
+export function buscarRegistroPorId(
+  registroId: number,
+  usuarioId: string
+): RegistroSalvo | null {
+  // Valida os dados recebidos antes de consultar o banco
+  if (
+    !Number.isInteger(registroId) ||
+    registroId <= 0 ||
+    !usuarioId.trim()
+  ) {
+    return null;
+  }
+
+  const registro = bancoDados.getFirstSync<RegistroSalvo>(
+    `SELECT id, usuario_id, titulo, texto, data, emoji
+     FROM registro_diario
+     WHERE id = ? AND usuario_id = ?
+     LIMIT 1;`,
+    [registroId, usuarioId]
+  );
+
+  // Retorna o registro encontrado ou null caso não exista
+  return registro ?? null;
+}

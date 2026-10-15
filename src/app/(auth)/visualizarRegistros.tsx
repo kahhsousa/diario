@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import {
   View,
   Text,
@@ -5,6 +7,7 @@ import {
   ScrollView,
   Pressable,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,40 +19,113 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
-import { excluirRegistro as excluirRegistroBanco } from "@/services/BancoDados";
+
+import {
+  buscarRegistroPorId,
+  excluirRegistro as excluirRegistroBanco,
+  type RegistroSalvo,
+} from "@/services/BancoDados";
 
 export default function VisualizarRegistro() {
   const router = useRouter();
 
   const { usuarioContexto } = useAutenticacao();
 
-  const {
-    id,
-    data,
-    emoji,
-    emocao,
-    titulo,
-    texto,
-  } = useLocalSearchParams<{
-    id: string;
-    data: string;
-    emoji: string;
-    emocao: string;
-    titulo: string;
-    texto: string;
-  }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
 
-  const registro = {
-    id: id ?? "",
-    data: data ?? "",
-    icone: emoji ?? "",
-    emocao: emocao ?? "",
-    titulo: titulo ?? "",
-    texto: texto ?? "",
-  };
+  // Armazena o registro consultado diretamente no SQLite
+  const [registro, setRegistro] = useState<RegistroSalvo | null>(null);
+
+  // Controla o carregamento e a validação do registro
+  const [carregando, setCarregando] = useState(true);
+  const [registroVerificado, setRegistroVerificado] = useState(false);
+
+  // Consulta o registro pelo ID e pelo usuário autenticado
+  useEffect(() => {
+    let ativo = true;
+
+    function consultarRegistro() {
+      setCarregando(true);
+      setRegistro(null);
+      setRegistroVerificado(false);
+
+      if (!usuarioContexto?.codigo) {
+        setCarregando(false);
+        return;
+      }
+
+      const registroId = Number(id);
+
+      // Verifica se o ID é válido antes da consulta
+      if (
+        !id ||
+        !Number.isInteger(registroId) ||
+        registroId <= 0
+      ) {
+        setCarregando(false);
+        setRegistroVerificado(true);
+        return;
+      }
+
+      try {
+        const registroEncontrado = buscarRegistroPorId(
+          registroId,
+          usuarioContexto.codigo
+        );
+
+        if (ativo) {
+          setRegistro(registroEncontrado);
+          setRegistroVerificado(true);
+        }
+      } catch (error) {
+        console.error("Erro ao consultar registro:", error);
+
+        if (ativo) {
+          Alert.alert(
+            "Erro",
+            "Não foi possível carregar o registro."
+          );
+
+          setRegistroVerificado(true);
+        }
+      } finally {
+        if (ativo) {
+          setCarregando(false);
+        }
+      }
+    }
+
+    consultarRegistro();
+
+    // Evita atualizar o estado após a desmontagem da tela
+    return () => {
+      ativo = false;
+    };
+  }, [id, usuarioContexto?.codigo]);
+
+  // Converte a data do banco para o formato brasileiro
+  function formatarData(data: string): string {
+    const partes = data.split("-");
+
+    if (partes.length !== 3) {
+      return data;
+    }
+
+    const [ano, mes, dia] = partes;
+
+    return `${dia}/${mes}/${ano}`;
+  }
 
   // Confirmação antes de excluir
   function confirmarExclusao() {
+    if (!registro || !registroVerificado) {
+      Alert.alert(
+        "Registro indisponível",
+        "Não foi possível validar este registro."
+      );
+      return;
+    }
+
     Alert.alert(
       "Excluir registro",
       "Tem certeza de que deseja excluir este registro? Essa ação não poderá ser desfeita.",
@@ -67,7 +143,7 @@ export default function VisualizarRegistro() {
     );
   }
 
-  // Exclui o registro do SQLite
+  // Exclui o registro do SQLite após validar sua propriedade
   function excluir() {
     if (!usuarioContexto?.codigo) {
       Alert.alert(
@@ -77,29 +153,46 @@ export default function VisualizarRegistro() {
       return;
     }
 
-    const registroId = Number(registro.id);
-
-    if (!Number.isInteger(registroId) || registroId <= 0) {
+    if (!registro || !registroVerificado) {
       Alert.alert(
-        "Erro",
-        "Não foi possível identificar o registro."
+        "Registro indisponível",
+        "Não foi possível validar este registro."
       );
       return;
     }
 
     try {
+      // Confirma novamente se o registro pertence ao usuário
+      const registroAtual = buscarRegistroPorId(
+        registro.id,
+        usuarioContexto.codigo
+      );
+
+      if (!registroAtual) {
+        setRegistro(null);
+
+        Alert.alert(
+          "Registro não encontrado",
+          "Este registro não existe ou não pertence à sua conta."
+        );
+
+        return;
+      }
+
       const resultado = excluirRegistroBanco(
-        registroId,
+        registro.id,
         usuarioContexto.codigo
       );
 
       if (resultado.changes === 0) {
         Alert.alert(
           "Registro não encontrado",
-          "Este registro não existe ou não pertence à sua conta."
+          "O registro não existe mais ou não pertence à sua conta."
         );
         return;
       }
+
+      setRegistro(null);
 
       Alert.alert(
         "Registro excluído",
@@ -123,20 +216,61 @@ export default function VisualizarRegistro() {
     }
   }
 
-  // Abre a tela de edição com os dados atuais
+  // Abre a tela de edição com os dados consultados no SQLite
   function editarRegistro() {
-    router.push({
-      pathname: "/registrar",
-      params: {
-        id: registro.id,
-        data: registro.data,
-        emoji: registro.icone,
-        emocao: registro.emocao,
-        titulo: registro.titulo,
-        texto: registro.texto,
-        modo: "editar",
-      },
-    });
+    if (
+      !usuarioContexto?.codigo ||
+      !registro ||
+      !registroVerificado
+    ) {
+      Alert.alert(
+        "Registro indisponível",
+        "Não foi possível validar este registro."
+      );
+      return;
+    }
+
+    try {
+      // Confirma que o registro ainda existe e pertence ao usuário
+      const registroAtual = buscarRegistroPorId(
+        registro.id,
+        usuarioContexto.codigo
+      );
+
+      if (!registroAtual) {
+        setRegistro(null);
+
+        Alert.alert(
+          "Registro não encontrado",
+          "Este registro não existe ou não pertence à sua conta."
+        );
+
+        return;
+      }
+
+      // Abre Registrar em modo de edição
+      router.push({
+        pathname: "/registrar",
+        params: {
+          id: String(registroAtual.id),
+          data: registroAtual.data,
+          emoji: registroAtual.emoji,
+          titulo: registroAtual.titulo,
+          texto: registroAtual.texto,
+          modo: "editar",
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Erro ao validar registro para edição:",
+        error
+      );
+
+      Alert.alert(
+        "Erro",
+        "Não foi possível abrir o registro para edição."
+      );
+    }
   }
 
   return (
@@ -187,101 +321,160 @@ export default function VisualizarRegistro() {
             </View>
           </View>
 
-          {/* Cartão do registro */}
-          <View style={estilos.card}>
-            {/* Data */}
-            <View style={estilos.areaData}>
-              <MaterialCommunityIcons
-                name="calendar-month-outline"
-                size={20}
+          {/* Estado de carregamento */}
+          {carregando && (
+            <View style={estilos.estado}>
+              <ActivityIndicator
+                size="large"
                 color={Cores.border1}
               />
 
-              <Text style={estilos.data}>
-                {registro.data}
+              <Text style={estilos.textoEstado}>
+                Carregando registro...
               </Text>
             </View>
+          )}
 
-            {/* Emoção */}
-            <View style={estilos.areaEmocao}>
-              <View style={estilos.circuloEmoji}>
-                <Text style={estilos.emoji}>
-                  {registro.icone}
+          {/* Registro não encontrado ou não autorizado */}
+          {!carregando && registroVerificado && !registro && (
+            <View style={estilos.card}>
+              <MaterialCommunityIcons
+                name="file-question-outline"
+                size={48}
+                color={Cores.border1}
+              />
+
+              <Text style={estilos.tituloRegistro}>
+                Registro indisponível
+              </Text>
+
+              <Text style={estilos.textoEstado}>
+                Este registro não foi encontrado ou não pertence à sua conta.
+              </Text>
+
+              <Pressable
+                onPress={() =>
+                  router.replace("/(auth)/registros" as Href)
+                }
+                style={({ pressed }) => [
+                  estilos.areaBotao,
+                  pressed && estilos.pressionado,
+                ]}
+              >
+                <LinearGradient
+                  colors={[Cores.border1, Cores.border2]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={estilos.botaoEditar}
+                >
+                  <Text style={estilos.textoBotaoEditar}>
+                    Voltar aos registros
+                  </Text>
+                </LinearGradient>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Conteúdo apresentado somente após validar o registro */}
+          {!carregando && registroVerificado && registro && (
+            <>
+              {/* Cartão do registro */}
+              <View style={estilos.card}>
+                {/* Data */}
+                <View style={estilos.areaData}>
+                  <MaterialCommunityIcons
+                    name="calendar-month-outline"
+                    size={20}
+                    color={Cores.border1}
+                  />
+
+                  <Text style={estilos.data}>
+                    {formatarData(registro.data)}
+                  </Text>
+                </View>
+
+                {/* Emoção */}
+                <View style={estilos.areaEmocao}>
+                  <View style={estilos.circuloEmoji}>
+                    <Text style={estilos.emoji}>
+                      {registro.emoji}
+                    </Text>
+                  </View>
+
+                  <Text style={estilos.nomeEmocao}>
+                    {registro.emoji}
+                  </Text>
+                </View>
+
+                {/* Título */}
+                <Text style={estilos.tituloRegistro}>
+                  {registro.titulo}
+                </Text>
+
+                {/* Divisor */}
+                <LinearGradient
+                  colors={[Cores.border1, Cores.border2]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={estilos.divisor}
+                />
+
+                {/* Conteúdo */}
+                <Text style={estilos.textoRegistro}>
+                  {registro.texto}
                 </Text>
               </View>
 
-              <Text style={estilos.nomeEmocao}>
-                {registro.emocao}
-              </Text>
-            </View>
+              {/* Botão editar */}
+              <Pressable
+                onPress={editarRegistro}
+                style={({ pressed }) => [
+                  estilos.areaBotao,
+                  pressed && estilos.pressionado,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Editar registro"
+              >
+                <LinearGradient
+                  colors={[Cores.border1, Cores.border2]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={estilos.botaoEditar}
+                >
+                  <MaterialCommunityIcons
+                    name="pencil-outline"
+                    size={20}
+                    color={Cores.basic}
+                  />
 
-            {/* Título */}
-            <Text style={estilos.tituloRegistro}>
-              {registro.titulo}
-            </Text>
+                  <Text style={estilos.textoBotaoEditar}>
+                    Editar registro
+                  </Text>
+                </LinearGradient>
+              </Pressable>
 
-            {/* Divisor */}
-            <LinearGradient
-              colors={[Cores.border1, Cores.border2]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={estilos.divisor}
-            />
+              {/* Botão excluir */}
+              <Pressable
+                onPress={confirmarExclusao}
+                style={({ pressed }) => [
+                  estilos.botaoExcluir,
+                  pressed && estilos.pressionado,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Excluir registro"
+              >
+                <MaterialCommunityIcons
+                  name="trash-can-outline"
+                  size={20}
+                  color={Cores.basic}
+                />
 
-            {/* Conteúdo */}
-            <Text style={estilos.textoRegistro}>
-              {registro.texto}
-            </Text>
-          </View>
-
-          {/* Botão editar */}
-          <Pressable
-            onPress={editarRegistro}
-            style={({ pressed }) => [
-              estilos.areaBotao,
-              pressed && estilos.pressionado,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Editar registro"
-          >
-            <LinearGradient
-              colors={[Cores.border1, Cores.border2]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={estilos.botaoEditar}
-            >
-              <MaterialCommunityIcons
-                name="pencil-outline"
-                size={20}
-                color={Cores.basic}
-              />
-
-              <Text style={estilos.textoBotaoEditar}>
-                Editar registro
-              </Text>
-            </LinearGradient>
-          </Pressable>
-
-          {/* Botão excluir */}
-          <Pressable
-            onPress={confirmarExclusao}
-            style={({ pressed }) => [
-              estilos.botaoExcluir,
-              pressed && estilos.pressionado,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Excluir registro"
-          >
-            <MaterialCommunityIcons
-              name="trash-can-outline"
-              size={20}
-              color={Cores.basic}
-            />
-
-            <Text style={estilos.textoBotaoExcluir}>
-              Excluir registro
-            </Text>
-          </Pressable>
+                <Text style={estilos.textoBotaoExcluir}>
+                  Excluir registro
+                </Text>
+              </Pressable>
+            </>
+          )}
         </ScrollView>
 
         {/* Decoração inferior */}
@@ -390,6 +583,7 @@ const estilos = StyleSheet.create({
     padding: 22,
     marginBottom: 25,
     elevation: 8,
+    alignItems: "center",
   },
 
   areaData: {
@@ -445,6 +639,7 @@ const estilos = StyleSheet.create({
     height: 2,
     borderRadius: 2,
     marginBottom: 20,
+    width: "100%",
   },
 
   textoRegistro: {
@@ -453,10 +648,12 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
     lineHeight: 26,
     textAlign: "left",
+    alignSelf: "stretch",
   },
 
   areaBotao: {
     marginBottom: 14,
+    width: "100%",
   },
 
   botaoEditar: {
@@ -484,12 +681,28 @@ const estilos = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Cores.border2,
     backgroundColor: Cores.cards,
+    width: "100%",
   },
 
   textoBotaoExcluir: {
     color: Cores.basic,
     fontSize: Fontes.medio2,
     fontFamily: Fontes.baseBold,
+  },
+
+  estado: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 40,
+    gap: 15,
+  },
+
+  textoEstado: {
+    color: Cores.basic,
+    fontSize: Fontes.medio1,
+    fontFamily: Fontes.baseRegular,
+    textAlign: "center",
+    lineHeight: 24,
   },
 
   pressionado: {

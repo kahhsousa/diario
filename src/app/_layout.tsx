@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments, Href } from "expo-router";
@@ -8,8 +7,6 @@ import * as SplashScreen from "expo-splash-screen";
 
 import { AutenticacaoProvider } from "@/context/AutenticacaoContexto";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
-import { Cores } from "@/constants/Cores";
-import { Fontes } from "@/constants/Fontes";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -19,38 +16,41 @@ function Validacoes() {
   const router = useRouter();
   const segments = useSegments();
 
-  // Carrega as fontes
+  // Carrega as fontes utilizadas no aplicativo.
   const [fontsLoaded] = useFonts({
     HappyMonkeyRegular: require("../../assets/fonts/HappyMonkey-Regular.ttf"),
     Inter24ptRegular: require("../../assets/fonts/Inter_24pt-Regular.ttf"),
     Inter18Bold: require("../../assets/fonts/Inter_18pt-Bold.ttf"),
   });
 
-  // Fecha a Splash Screen quando tudo carregar
+  // Aguarda as fontes e a restauração da sessão.
   useEffect(() => {
     if (fontsLoaded && !carregando) {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded, carregando]);
 
-  // Proteção das rotas
+  // Controla o acesso às páginas públicas e protegidas.
   useEffect(() => {
-    if (!fontsLoaded || carregando) return;
+    if (!fontsLoaded || carregando) {
+      return;
+    }
 
     const grupoProtegido = segments[0] === "(auth)";
 
-    // Usuário não logado tentando acessar área protegida
+    // Usuário não autenticado tentando acessar páginas protegidas.
     if (!usuarioContexto && grupoProtegido) {
       router.replace("/" as Href);
+      return;
     }
 
-    // Usuário logado tentando voltar para páginas públicas
+    // Usuário autenticado tentando acessar páginas públicas.
     if (usuarioContexto && !grupoProtegido) {
       router.replace("/registros" as Href);
     }
   }, [usuarioContexto, fontsLoaded, carregando, segments, router]);
 
-  // Enquanto carrega as fontes ou a sessão
+  // Evita renderizar as páginas antes de verificar a sessão.
   if (!fontsLoaded || carregando) {
     return null;
   }
@@ -67,7 +67,7 @@ function Validacoes() {
         <Stack.Screen name="sobre" />
         <Stack.Screen name="contato" />
 
-        {/* Grupo protegido */}
+        {/* Grupo de páginas protegidas */}
         <Stack.Screen name="(auth)" />
       </Stack>
     </SafeAreaProvider>
@@ -81,20 +81,3 @@ export default function RootLayout() {
     </AutenticacaoProvider>
   );
 }
-
-const estilos = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Cores.fundo2,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 30,
-  },
-
-  texto: {
-    color: Cores.basic,
-    fontSize: Fontes.medio2,
-    fontFamily: Fontes.baseRegular,
-    textAlign: "center",
-  },
-});

@@ -11,8 +11,13 @@ import { criarTabelas } from "@/services/BancoDados";
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-  criarTabelas();
+// Inicializa as tabelas do banco de dados.
+useEffect(() => {
+  try {
+    criarTabelas();
+  } catch (error) {
+    console.error("Erro ao inicializar o banco de dados:", error);
+  }
 }, []);
 
   return (

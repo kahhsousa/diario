@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { User } from "firebase/auth";
 import {
   View,
   Text,
@@ -13,54 +12,53 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Href } from "expo-router";
 
-import { UsuarioTipo } from "@/types/Usuario";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 
 export default function Login() {
-  const [usuario, setUsuario] = useState<UsuarioTipo>({
-    codigo: "",
-    nome: "",
-    email: "",
-    senha: "",
-  });
+  // Armazena o e-mail digitado pelo usuário.
+  const [email, setEmail] = useState("");
 
-const { validarUsuario, logarContexto } = useAutenticacao();
+  // Armazena a senha somente durante o processo de login.
+  const [senha, setSenha] = useState("");
 
-async function entrar() {
-  if (!usuario.email || !usuario.senha) {
-    Alert.alert(
-      "Campos obrigatórios",
-      "Por favor, informe o e-mail e a senha."
-    );
-    return;
+  // Recupera a função de login e o estado de carregamento da autenticação.
+  const { validarUsuario, carregando } = useAutenticacao();
+
+  // Realiza o login do usuário com o Firebase.
+  async function entrar() {
+    // Verifica se os campos obrigatórios foram preenchidos.
+    if (!email.trim() || !senha) {
+      Alert.alert(
+        "Campos obrigatórios",
+        "Por favor, informe o e-mail e a senha."
+      );
+      return;
+    }
+
+    try {
+      // Envia as credenciais para o Firebase.
+      const retorno = await validarUsuario(email.trim(), senha);
+
+      // Exibe a mensagem caso o login não seja realizado.
+      if (!retorno.sucesso) {
+        Alert.alert("Falha no login", retorno.mensagem);
+        return;
+      }
+
+      // O Firebase atualiza o contexto de autenticação.
+      // O app/_layout.tsx controla o redirecionamento das rotas.
+    } catch (error) {
+      // Registra erros inesperados para ajudar na identificação de problemas.
+      console.error("Erro ao realizar login:", error);
+
+      Alert.alert(
+        "Falha no login",
+        "Não foi possível entrar. Tente novamente."
+      );
+    }
   }
-
-  const retorno = await validarUsuario(usuario.email, usuario.senha);
-
-  if (
-    retorno === "E-mail ou senha incorretos." ||
-    retorno.startsWith("Erro:")
-  ) {
-    Alert.alert("Falha no login", retorno);
-    return;
-  }
-
-  if (retorno.startsWith("Erro inesperado:")) {
-    Alert.alert("Falha no login", retorno);
-    return;
-  }
-
-  await logarContexto({
-    codigo: retorno,
-    nome: usuario.nome,
-    email: usuario.email,
-    senha: "",
-  });
-
-  router.replace("/(auth)/registros" as Href);
-}
 
   return (
     <SafeAreaView style={estilos.container}>
@@ -68,7 +66,7 @@ async function entrar() {
         colors={[Cores.fundo2, Cores.fundo1]}
         style={estilos.fundo}
       >
-        {/* Bolha superior */}
+        {/* Bolha decorativa superior */}
         <LinearGradient
           colors={[Cores.border1, Cores.border2]}
           start={{ x: 0, y: 1 }}
@@ -76,86 +74,120 @@ async function entrar() {
           style={estilos.bolhaTopo}
         />
 
-        {/* Card principal */}
+        {/* Card principal da tela de login */}
         <View style={estilos.card}>
+          {/* Logotipo do aplicativo */}
           <Image
             source={require("../../assets/images/layout/logoPsicoAcessivel.png")}
             style={estilos.logo}
             resizeMode="contain"
           />
 
+          {/* Título e descrição da página */}
           <Text style={estilos.titulo}>ENTRAR</Text>
 
           <Text style={estilos.subtitulo}>
             Faça login para acessar seu Diário Digital.
           </Text>
 
-          {/* E-mail */}
+          {/* Campo de e-mail */}
           <Text style={estilos.label}>E-mail</Text>
+
           <TextInput
             style={estilos.input}
             placeholder="Digite seu e-mail"
             placeholderTextColor={Cores.basic}
             keyboardType="email-address"
             autoCapitalize="none"
-            value={usuario.email}
-            onChangeText={(valor) =>
-              setUsuario({ ...usuario, email: valor })
-            }
+            autoCorrect={false}
+            value={email}
+            onChangeText={setEmail}
           />
 
-          {/* Senha */}
+          {/* Campo de senha */}
           <Text style={estilos.label}>Senha</Text>
+
           <TextInput
             style={estilos.input}
             placeholder="Digite sua senha"
             placeholderTextColor={Cores.basic}
             secureTextEntry
-            value={usuario.senha}
-            onChangeText={(valor) =>
-              setUsuario({ ...usuario, senha: valor })
-            }
+            value={senha}
+            onChangeText={setSenha}
           />
 
-          <Pressable>
-            <Text style={estilos.esqueciSenha}>Esqueci minha senha</Text>
+          {/* Link para recuperação de senha */}
+          <Pressable
+            onPress={() =>
+              Alert.alert(
+                "Recuperação de senha",
+                "A recuperação de senha ainda precisa ser implementada."
+              )
+            }
+          >
+            <Text style={estilos.esqueciSenha}>
+              Esqueci minha senha
+            </Text>
           </Pressable>
 
-          {/* Botão Entrar */}
-          <Pressable onPress={entrar}>
+          {/* Botão para entrar na conta */}
+          <Pressable
+            onPress={entrar}
+            disabled={carregando}
+          >
             <LinearGradient
               colors={[Cores.border1, Cores.border2]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
-              style={estilos.botao}
+              style={[
+                estilos.botao,
+                carregando && estilos.botaoDesabilitado,
+              ]}
             >
-              <Text style={estilos.textoBotao}>Entrar</Text>
+              <Text style={estilos.textoBotao}>
+                {carregando ? "Aguarde..." : "Entrar"}
+              </Text>
             </LinearGradient>
           </Pressable>
 
+          {/* Separador entre as opções de login */}
           <View style={estilos.separador}>
             <View style={estilos.linha} />
+
             <Text style={estilos.textoSeparador}>OU</Text>
+
             <View style={estilos.linha} />
           </View>
 
-          {/* Google */}
-          <Pressable style={estilos.botaoGoogle}>
-            <Text style={estilos.textoGoogle}>Entrar com Google</Text>
+          {/* Opção de login com Google */}
+          <Pressable
+            style={estilos.botaoGoogle}
+            onPress={() =>
+              Alert.alert(
+                "Login com Google",
+                "A autenticação com Google ainda precisa ser implementada."
+              )
+            }
+          >
+            <Text style={estilos.textoGoogle}>
+              Entrar com Google
+            </Text>
           </Pressable>
 
-          {/* Criar conta */}
+          {/* Link para a página de cadastro */}
           <Pressable
             onPress={() => router.push("/cadastro" as Href)}
           >
             <Text style={estilos.link}>
               Ainda não possui uma conta?{" "}
-              <Text style={estilos.linkDestaque}>Criar conta</Text>
+              <Text style={estilos.linkDestaque}>
+                Criar conta
+              </Text>
             </Text>
           </Pressable>
         </View>
 
-        {/* Bolha inferior */}
+        {/* Bolha decorativa inferior */}
         <LinearGradient
           colors={[Cores.border2, Cores.border1]}
           start={{ x: 0, y: 0 }}
@@ -167,12 +199,15 @@ async function entrar() {
   );
 }
 
+// Estilos visuais da tela de login.
 const estilos = StyleSheet.create({
+  // Estrutura principal da tela.
   container: {
     flex: 1,
     backgroundColor: Cores.fundo2,
   },
 
+  // Fundo com gradiente e conteúdo centralizado.
   fundo: {
     flex: 1,
     justifyContent: "center",
@@ -180,6 +215,7 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 20,
   },
 
+  // Elemento decorativo no topo.
   bolhaTopo: {
     position: "absolute",
     top: -70,
@@ -193,6 +229,7 @@ const estilos = StyleSheet.create({
     zIndex: 1,
   },
 
+  // Elemento decorativo na parte inferior.
   bolhaBaixo: {
     position: "absolute",
     bottom: -70,
@@ -205,6 +242,7 @@ const estilos = StyleSheet.create({
     opacity: 0.8,
   },
 
+  // Cartão que contém o formulário.
   card: {
     width: "100%",
     backgroundColor: Cores.cards,
@@ -216,6 +254,7 @@ const estilos = StyleSheet.create({
     zIndex: 2,
   },
 
+  // Logotipo do aplicativo.
   logo: {
     width: 90,
     height: 90,
@@ -223,6 +262,7 @@ const estilos = StyleSheet.create({
     marginBottom: 15,
   },
 
+  // Título principal.
   titulo: {
     color: Cores.basic,
     fontSize: Fontes.grande1,
@@ -231,6 +271,7 @@ const estilos = StyleSheet.create({
     marginBottom: 8,
   },
 
+  // Texto abaixo do título.
   subtitulo: {
     color: Cores.basic,
     fontSize: Fontes.medio1,
@@ -240,6 +281,7 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
+  // Identificação dos campos.
   label: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -248,6 +290,7 @@ const estilos = StyleSheet.create({
     marginTop: 10,
   },
 
+  // Aparência dos campos de entrada.
   input: {
     backgroundColor: Cores.fundo1,
     borderWidth: 1,
@@ -261,6 +304,7 @@ const estilos = StyleSheet.create({
     marginBottom: 10,
   },
 
+  // Link para recuperação de senha.
   esqueciSenha: {
     color: Cores.border2,
     fontSize: Fontes.pequeno,
@@ -269,6 +313,7 @@ const estilos = StyleSheet.create({
     marginBottom: 20,
   },
 
+  // Botão principal.
   botao: {
     width: "100%",
     borderRadius: 16,
@@ -277,24 +322,33 @@ const estilos = StyleSheet.create({
     justifyContent: "center",
   },
 
+  // Aparência do botão enquanto está desabilitado.
+  botaoDesabilitado: {
+    opacity: 0.6,
+  },
+
+  // Texto do botão principal.
   textoBotao: {
     color: Cores.basic,
     fontSize: Fontes.medio2,
     fontFamily: Fontes.baseBold,
   },
 
+  // Organização do separador.
   separador: {
     flexDirection: "row",
     alignItems: "center",
     marginVertical: 20,
   },
 
+  // Linhas laterais do separador.
   linha: {
     flex: 1,
     height: 1,
     backgroundColor: Cores.borderInput,
   },
 
+  // Texto central do separador.
   textoSeparador: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -302,6 +356,7 @@ const estilos = StyleSheet.create({
     marginHorizontal: 10,
   },
 
+  // Botão de login com Google.
   botaoGoogle: {
     flexDirection: "row",
     alignItems: "center",
@@ -312,12 +367,14 @@ const estilos = StyleSheet.create({
     marginBottom: 20,
   },
 
+  // Texto do botão de login com Google.
   textoGoogle: {
     color: Cores.fundo2,
     fontSize: Fontes.medio1,
     fontFamily: Fontes.baseBold,
   },
 
+  // Texto do link de cadastro.
   link: {
     textAlign: "center",
     color: Cores.basic,
@@ -325,6 +382,7 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
   },
 
+  // Destaque do link de cadastro.
   linkDestaque: {
     color: Cores.border2,
     fontFamily: Fontes.baseBold,

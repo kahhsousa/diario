@@ -1,6 +1,13 @@
 import { initializeApp, FirebaseError, getApps, getApp } from 'firebase/app'
-import { initializeAuth, signInWithEmailAndPassword, inMemoryPersistence } from 'firebase/auth'
+import {
+  initializeAuth,
+  signInWithEmailAndPassword,
+} from 'firebase/auth'
+import * as FirebaseAuth from 'firebase/auth'
+import type { Persistence } from 'firebase/auth'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 
+// Configurações do Firebase
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -13,10 +20,17 @@ const firebaseConfig = {
 // Evita duplicidade no Fast Refresh do Expo
 const conexao = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
 
-// Força o Firebase a usar persistência em memória. 
-// Por ser somente um teste de conexão, não salva os dados do usuário no AsyncStorage e silencia o aviso no terminal
+// Compatibilidade com os tipos do Firebase que não reconhecem
+// getReactNativePersistence na importação pública.
+const getReactNativePersistence = (
+  FirebaseAuth as typeof FirebaseAuth & {
+    getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence
+  }
+).getReactNativePersistence
+
+// Mantém a sessão do usuário salva no dispositivo
 const autenticacao = initializeAuth(conexao, {
-  persistence: inMemoryPersistence
+  persistence: getReactNativePersistence(AsyncStorage),
 })
 
 export { autenticacao, FirebaseError, signInWithEmailAndPassword }

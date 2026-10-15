@@ -1,6 +1,16 @@
 import { UsuarioTipo } from "@/types/Usuario";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createContext, ReactNode, useEffect, useState } from "react";
+import { autenticacao } from "@/services/Firebase";
+import {
+  onAuthStateChanged,
+  signOut,
+  User,
+} from "firebase/auth";
+import {
+  createContext,
+  ReactNode,
+  useEffect,
+  useState,
+} from "react";
 
 interface AutenticacaoContextoObjeto {
   usuarioContexto: UsuarioTipo | null;
@@ -23,50 +33,45 @@ export function AutenticacaoProvider({
 
   const [carregando, setCarregando] = useState(true);
 
-  // Recupera o usuário salvo no celular
-  useEffect(() => {
-    async function carregarSessaoSalva() {
-      try {
-        const sessaoSalva = await AsyncStorage.getItem(
-          "@DiarioDigital:usuario"
-        );
-
-        if (sessaoSalva) {
-          setUsuarioContexto(JSON.parse(sessaoSalva));
-        }
-      } catch (error) {
-        console.log("Erro ao carregar usuário:", error);
-      } finally {
-        setCarregando(false);
-      }
-    }
-
-    carregarSessaoSalva();
-  }, []);
-
-  // Salva o usuário no contexto e no AsyncStorage
-  async function logarContexto(dadosUsuario: UsuarioTipo) {
-    try {
-      setUsuarioContexto(dadosUsuario);
-
-      await AsyncStorage.setItem(
-        "@DiarioDigital:usuario",
-        JSON.stringify(dadosUsuario)
-      );
-    } catch (error) {
-      console.log("Erro ao salvar usuário:", error);
-    }
+  // Converte os dados do Firebase para o tipo do projeto.
+  function converterUsuario(usuarioFirebase: User): UsuarioTipo {
+    return {
+      codigo: usuarioFirebase.uid,
+      nome: usuarioFirebase.displayName ?? "",
+      email: usuarioFirebase.email ?? "",
+    };
   }
 
-  // Remove o usuário
-  async function deslogarContexto() {
-    try {
-      setUsuarioContexto(null);
+  // Acompanha a autenticação e a restauração da sessão.
+  useEffect(() => {
+    const cancelarObservacao = onAuthStateChanged(
+      autenticacao,
+      (usuarioFirebase) => {
+        setUsuarioContexto(
+          usuarioFirebase ? converterUsuario(usuarioFirebase) : null
+        );
 
-      await AsyncStorage.removeItem("@DiarioDigital:usuario");
-    } catch (error) {
-      console.log("Erro ao remover usuário:", error);
-    }
+        setCarregando(false);
+      },
+      (erro) => {
+        console.error("Erro ao verificar autenticação:", erro);
+        setUsuarioContexto(null);
+        setCarregando(false);
+      }
+    );
+
+    return cancelarObservacao;
+  }, []);
+
+  // Atualiza o usuário no contexto após o login.
+  async function logarContexto(dadosUsuario: UsuarioTipo) {
+    setUsuarioContexto(dadosUsuario);
+  }
+
+  // Encerra a sessão no Firebase.
+  async function deslogarContexto() {
+    await signOut(autenticacao);
+    setUsuarioContexto(null);
   }
 
   return (

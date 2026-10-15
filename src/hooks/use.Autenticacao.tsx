@@ -9,11 +9,18 @@ import {
 import { autenticacao } from "@/services/Firebase";
 import { AutenticacaoContexto } from "@/context/AutenticacaoContexto";
 
+// Define o formato padronizado das respostas da autenticação.
+export type ResultadoAutenticacao = {
+  sucesso: boolean;
+  mensagem: string;
+  codigo?: string;
+};
+
 export function useAutenticacao() {
-  // Recupera o contexto da autenticação
+  // Recupera o contexto da autenticação.
   const autenticacaoContexto = useContext(AutenticacaoContexto);
 
-  // Verifica se o Provider está envolvendo a aplicação
+  // Verifica se o Provider está envolvendo a aplicação.
   if (autenticacaoContexto === undefined) {
     throw new Error("Falta o <AutenticacaoProvider> na aplicação!");
   }
@@ -25,96 +32,146 @@ export function useAutenticacao() {
     deslogarContexto,
   } = autenticacaoContexto;
 
-  // Cadastro do usuário
+  // Cadastra um novo usuário no Firebase Authentication.
   const criarAutenticacaoUsuario = async (
     email: string,
     senha: string
-  ): Promise<string> => {
-    let retorno = "sucesso";
-
+  ): Promise<ResultadoAutenticacao> => {
     try {
-      await createUserWithEmailAndPassword(
+      // Envia o e-mail e a senha para o Firebase.
+      const resultado = await createUserWithEmailAndPassword(
         autenticacao,
-        email,
+        email.trim(),
         senha
       );
+
+      // Retorna a confirmação e o identificador do usuário cadastrado.
+      return {
+        sucesso: true,
+        mensagem: "Cadastro realizado com sucesso!",
+        codigo: resultado.user.uid,
+      };
     } catch (error) {
+      // Trata erros conhecidos do Firebase.
       if (error instanceof FirebaseError) {
         switch (error.code) {
           case "auth/email-already-in-use":
-            retorno = "E-mail já cadastrado.";
-            break;
+            return {
+              sucesso: false,
+              mensagem: "E-mail já cadastrado.",
+            };
 
           case "auth/invalid-email":
-            retorno = "E-mail inválido.";
-            break;
+            return {
+              sucesso: false,
+              mensagem: "E-mail inválido.",
+            };
 
           case "auth/weak-password":
-            retorno = "A senha deve ter pelo menos 6 caracteres.";
-            break;
+            return {
+              sucesso: false,
+              mensagem: "A senha deve ter pelo menos 6 caracteres.",
+            };
 
           default:
-            retorno = `Erro: ${error.message}`;
-            break;
+            return {
+              sucesso: false,
+              mensagem: `Erro: ${error.message}`,
+            };
         }
-      } else {
-        retorno = `Erro inesperado: ${error}`;
       }
-    }
 
-    return retorno;
+      // Trata erros inesperados.
+      return {
+        sucesso: false,
+        mensagem: `Erro inesperado: ${String(error)}`,
+      };
+    }
   };
 
-// Login do usuário
-const validarUsuario = async (
-  email: string,
-  senha: string
-): Promise<string> => {
-  let retorno = "sucesso";
+  // Autentica um usuário que já possui uma conta.
+  const validarUsuario = async (
+    email: string,
+    senha: string
+  ): Promise<ResultadoAutenticacao> => {
+    try {
+      // Verifica as credenciais no Firebase.
+      const resultado = await signInWithEmailAndPassword(
+        autenticacao,
+        email.trim(),
+        senha
+      );
 
-  try {
-    const resultado = await signInWithEmailAndPassword(
-      autenticacao,
-      email,
-      senha
-    );
+      // Retorna a confirmação e o identificador do usuário.
+      return {
+        sucesso: true,
+        mensagem: "Login realizado com sucesso!",
+        codigo: resultado.user.uid,
+      };
+    } catch (error) {
+      // Trata erros conhecidos do Firebase.
+      if (error instanceof FirebaseError) {
+        switch (error.code) {
+          case "auth/invalid-credential":
+            return {
+              sucesso: false,
+              mensagem: "E-mail ou senha incorretos.",
+            };
 
-    retorno = resultado.user.uid;
-  } catch (error) {
-    if (error instanceof FirebaseError) {
-      switch (error.code) {
-        case "auth/invalid-credential":
-          retorno = "E-mail ou senha incorretos.";
-          break;
+          case "auth/invalid-email":
+            return {
+              sucesso: false,
+              mensagem: "E-mail inválido.",
+            };
 
-        default:
-          retorno = `Erro: ${error.message}`;
-          break;
+          case "auth/too-many-requests":
+            return {
+              sucesso: false,
+              mensagem: "Muitas tentativas. Tente novamente mais tarde.",
+            };
+
+          default:
+            return {
+              sucesso: false,
+              mensagem: `Erro: ${error.message}`,
+            };
+        }
       }
-    } else {
-      retorno = `Erro inesperado: ${error}`;
+
+      // Trata erros inesperados.
+      return {
+        sucesso: false,
+        mensagem: `Erro inesperado: ${String(error)}`,
+      };
     }
-  }
+  };
 
-  return retorno;
-};
-  // Logout
-  const deslogar = async (): Promise<string> => {
-    let retorno = "sucesso";
-
+  // Encerra a sessão do usuário no Firebase.
+  const deslogar = async (): Promise<ResultadoAutenticacao> => {
     try {
       await signOut(autenticacao);
-    } catch (error) {
-      if (error instanceof FirebaseError) {
-        retorno = `Erro ao sair: ${error.message}`;
-      } else {
-        retorno = `Erro inesperado: ${error}`;
-      }
-    }
 
-    return retorno;
+      return {
+        sucesso: true,
+        mensagem: "Logout realizado com sucesso!",
+      };
+    } catch (error) {
+      // Retorna uma mensagem caso o logout falhe.
+      if (error instanceof FirebaseError) {
+        return {
+          sucesso: false,
+          mensagem: `Erro ao sair: ${error.message}`,
+        };
+      }
+
+      return {
+        sucesso: false,
+        mensagem: `Erro inesperado: ${String(error)}`,
+      };
+    }
   };
 
+  // Disponibiliza as funções e os dados da autenticação.
   return {
     criarAutenticacaoUsuario,
     validarUsuario,
