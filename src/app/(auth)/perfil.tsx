@@ -43,7 +43,9 @@ export default function Perfil() {
       } else {
         Alert.alert("Erro ao sair", retorno.mensagem);
       }
-    } catch {
+    } catch (erro) {
+      console.error("Erro ao encerrar a sessão:", erro);
+
       Alert.alert(
         "Erro",
         "Não foi possível encerrar sua sessão. Tente novamente."
@@ -66,7 +68,9 @@ export default function Perfil() {
         {
           text: "Sair",
           style: "destructive",
-          onPress: sair,
+          onPress: () => {
+            void sair();
+          },
         },
       ]
     );
@@ -359,7 +363,6 @@ export default function Perfil() {
 }
 
 const estilos = StyleSheet.create({
-  // Estrutura principal
   container: {
     flex: 1,
     backgroundColor: Cores.fundo2,
@@ -413,7 +416,6 @@ const estilos = StyleSheet.create({
     paddingBottom: 60,
   },
 
-  // Decoração superior
   bolhaTopo: {
     position: "absolute",
     top: -70,
@@ -427,7 +429,6 @@ const estilos = StyleSheet.create({
     zIndex: 0,
   },
 
-  // Decoração inferior
   bolhaBaixo: {
     position: "absolute",
     bottom: -70,
@@ -441,7 +442,6 @@ const estilos = StyleSheet.create({
     zIndex: 0,
   },
 
-  // Cabeçalho
   cabecalho: {
     alignItems: "center",
     marginBottom: 25,
@@ -463,7 +463,6 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
-  // Cartão do usuário
   cardPerfil: {
     flexDirection: "row",
     alignItems: "center",
@@ -516,7 +515,6 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
   },
 
-  // Botão de editar
   botaoEditar: {
     flexDirection: "row",
     alignItems: "center",
@@ -532,7 +530,6 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseBold,
   },
 
-  // Títulos das seções
   tituloSecao: {
     color: Cores.border2,
     fontSize: Fontes.pequeno,
@@ -541,7 +538,6 @@ const estilos = StyleSheet.create({
     marginLeft: 4,
   },
 
-  // Resumo do diário
   cardResumo: {
     flexDirection: "row",
     alignItems: "center",
@@ -582,7 +578,6 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
-  // Opções de conta e privacidade
   cardOpcoes: {
     backgroundColor: Cores.cards,
     borderRadius: 20,
@@ -632,7 +627,6 @@ const estilos = StyleSheet.create({
     backgroundColor: Cores.borderInput,
   },
 
-  // Botão de sair
   areaBotaoSair: {
     flexDirection: "row",
     alignItems: "center",
@@ -659,7 +653,6 @@ const estilos = StyleSheet.create({
     opacity: 0.7,
   },
 
-  // Rodapé
   rodape: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,

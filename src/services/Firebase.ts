@@ -1,11 +1,22 @@
-import { initializeApp, FirebaseError, getApps, getApp } from 'firebase/app'
+import {
+  initializeApp,
+  FirebaseError,
+  getApps,
+  getApp,
+} from 'firebase/app';
+
 import {
   initializeAuth,
   signInWithEmailAndPassword,
-} from 'firebase/auth'
-import * as FirebaseAuth from 'firebase/auth'
-import type { Persistence } from 'firebase/auth'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+} from 'firebase/auth';
+
+import * as FirebaseAuth from 'firebase/auth';
+import type { Persistence } from 'firebase/auth';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Importações do Firestore
+import { getFirestore } from 'firebase/firestore';
 
 // Configurações do Firebase
 const firebaseConfig = {
@@ -15,22 +26,35 @@ const firebaseConfig = {
   storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
-}
+};
 
-// Evita duplicidade no Fast Refresh do Expo
-const conexao = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
+// Inicializa o Firebase sem duplicar a conexão
+const conexao = getApps().length > 0
+  ? getApp()
+  : initializeApp(firebaseConfig);
 
-// Compatibilidade com os tipos do Firebase que não reconhecem
-// getReactNativePersistence na importação pública.
+// Configuração da persistência da autenticação
 const getReactNativePersistence = (
   FirebaseAuth as typeof FirebaseAuth & {
-    getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence
+    getReactNativePersistence: (
+      storage: typeof AsyncStorage
+    ) => Persistence;
   }
-).getReactNativePersistence
+).getReactNativePersistence;
 
-// Mantém a sessão do usuário salva no dispositivo
+// Inicializa a autenticação
 const autenticacao = initializeAuth(conexao, {
   persistence: getReactNativePersistence(AsyncStorage),
-})
+});
 
-export { autenticacao, FirebaseError, signInWithEmailAndPassword }
+// Inicializa o Cloud Firestore
+const bancoDados = getFirestore(conexao);
+
+// Exportações
+export {
+  conexao,
+  autenticacao,
+  bancoDados,
+  FirebaseError,
+  signInWithEmailAndPassword,
+};

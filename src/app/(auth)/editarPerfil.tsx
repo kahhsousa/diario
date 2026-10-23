@@ -22,7 +22,6 @@ import { Fontes } from "@/constants/Fontes";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
 import { autenticacao } from "@/services/Firebase";
 
-// Tipo das preferências salvas no dispositivo
 type PreferenciasPerfil = {
   apelido: string;
   dataNascimento: string;
@@ -53,22 +52,14 @@ export default function EditarPerfil() {
   // Estados de carregamento
   const [carregandoPreferencias, setCarregandoPreferencias] =
     useState(true);
-
   const [salvando, setSalvando] = useState(false);
 
-  // Chave que identifica as preferências de cada usuário
+  // Identifica as preferências de cada usuário
   const chavePreferencias = usuarioContexto?.codigo
     ? `diarioDigital:perfil:${usuarioContexto.codigo}`
     : null;
 
-  // Atualiza o nome quando os dados do usuário estiverem disponíveis
-  useEffect(() => {
-    if (usuarioContexto) {
-      setNome(usuarioContexto.nome ?? "");
-    }
-  }, [usuarioContexto?.codigo, usuarioContexto?.nome]);
-
-  // Carregar preferências salvas
+  // Carrega o nome e as preferências do usuário
   useEffect(() => {
     let ativo = true;
 
@@ -83,7 +74,13 @@ export default function EditarPerfil() {
         const dadosSalvos =
           await AsyncStorage.getItem(chavePreferencias);
 
-        if (!ativo || !dadosSalvos) {
+        if (!ativo) {
+          return;
+        }
+
+        setNome(usuarioContexto?.nome ?? "");
+
+        if (!dadosSalvos) {
           return;
         }
 
@@ -114,14 +111,14 @@ export default function EditarPerfil() {
       }
     }
 
-    carregarPreferencias();
+    void carregarPreferencias();
 
     return () => {
       ativo = false;
     };
-  }, [chavePreferencias]);
+  }, [chavePreferencias, usuarioContexto?.nome]);
 
-  // Validar a data de nascimento
+  // Valida a data de nascimento
   function validarData(data: string) {
     if (!data.trim()) {
       return true;
@@ -132,7 +129,6 @@ export default function EditarPerfil() {
     }
 
     const [dia, mes, ano] = data.split("/").map(Number);
-
     const dataInformada = new Date(ano, mes - 1, dia);
 
     return (
@@ -143,18 +139,17 @@ export default function EditarPerfil() {
     );
   }
 
-  // Validar o horário do lembrete
+  // Valida o horário do lembrete
   function validarHorario(valor: string) {
     return /^([01]\d|2[0-3]):[0-5]\d$/.test(valor);
   }
 
-  // Salvar as alterações
+  // Salva as alterações do perfil
   async function salvarAlteracoes() {
     if (salvando || carregandoPreferencias) {
       return;
     }
 
-    // Validar o nome
     if (!nome.trim()) {
       Alert.alert(
         "Campo obrigatório",
@@ -163,7 +158,6 @@ export default function EditarPerfil() {
       return;
     }
 
-    // Validar a data de nascimento
     if (!validarData(dataNascimento)) {
       Alert.alert(
         "Data inválida",
@@ -172,7 +166,6 @@ export default function EditarPerfil() {
       return;
     }
 
-    // Validar o horário quando os lembretes estiverem ativados
     if (lembretes && !validarHorario(horario)) {
       Alert.alert(
         "Horário inválido",
@@ -181,7 +174,6 @@ export default function EditarPerfil() {
       return;
     }
 
-    // Verificar se existe um usuário identificado
     if (!usuarioContexto?.codigo || !chavePreferencias) {
       Alert.alert(
         "Erro",
@@ -192,7 +184,6 @@ export default function EditarPerfil() {
 
     const usuarioFirebase = autenticacao.currentUser;
 
-    // Confirmar que o usuário do Firebase corresponde ao contexto
     if (
       !usuarioFirebase ||
       usuarioFirebase.uid !== usuarioContexto.codigo
@@ -207,18 +198,18 @@ export default function EditarPerfil() {
     setSalvando(true);
 
     try {
-      // 1. Atualizar o nome no Firebase Authentication
+      // Atualiza o nome no Firebase Authentication
       await updateProfile(usuarioFirebase, {
         displayName: nome.trim(),
       });
 
-      // 2. Atualizar o nome no contexto da aplicação
+      // Atualiza os dados do usuário no contexto
       await logarContexto({
         ...usuarioContexto,
         nome: nome.trim(),
       });
 
-      // 3. Organizar as preferências
+      // Organiza as preferências
       const preferencias: PreferenciasPerfil = {
         apelido: apelido.trim(),
         dataNascimento: dataNascimento.trim(),
@@ -227,13 +218,12 @@ export default function EditarPerfil() {
         horario: horario.trim(),
       };
 
-      // 4. Salvar as preferências no dispositivo
+      // Salva as preferências no dispositivo
       await AsyncStorage.setItem(
         chavePreferencias,
         JSON.stringify(preferencias)
       );
 
-      // 5. Informar que as alterações foram salvas
       Alert.alert(
         "Perfil atualizado!",
         "Suas informações foram salvas com sucesso.",
@@ -256,7 +246,7 @@ export default function EditarPerfil() {
     }
   }
 
-  // Cancelar a edição
+  // Cancela a edição
   function cancelarEdicao() {
     if (salvando) {
       return;
@@ -279,7 +269,7 @@ export default function EditarPerfil() {
     );
   }
 
-  // Alterar a foto de perfil
+  // A seleção de fotos será implementada posteriormente
   function alterarFoto() {
     Alert.alert(
       "Foto de perfil",
@@ -287,7 +277,7 @@ export default function EditarPerfil() {
     );
   }
 
-  // Aguardar a verificação da sessão
+  // Aguarda o carregamento da sessão e das preferências
   if (carregando || carregandoPreferencias) {
     return (
       <SafeAreaView style={estilos.container}>
@@ -308,7 +298,7 @@ export default function EditarPerfil() {
     );
   }
 
-  // Evitar editar sem uma conta identificada
+  // Impede a edição sem um usuário identificado
   if (!usuarioContexto) {
     return (
       <SafeAreaView style={estilos.container}>
@@ -351,6 +341,7 @@ export default function EditarPerfil() {
           start={{ x: 0, y: 1 }}
           end={{ x: 1, y: 0 }}
           style={estilos.bolhaTopo}
+          pointerEvents="none"
         />
 
         <ScrollView
@@ -388,7 +379,7 @@ export default function EditarPerfil() {
             </View>
           </View>
 
-          {/* Card da foto de perfil */}
+          {/* Foto de perfil */}
           <View style={estilos.cardFoto}>
             <View style={estilos.avatar}>
               <MaterialIcons
@@ -452,7 +443,6 @@ export default function EditarPerfil() {
               </Text>
             </View>
 
-            {/* Nome */}
             <Text style={estilos.label}>
               Nome completo
             </Text>
@@ -476,7 +466,6 @@ export default function EditarPerfil() {
               />
             </View>
 
-            {/* Apelido */}
             <Text style={estilos.label}>
               Como deseja ser chamado(a)?
             </Text>
@@ -500,7 +489,6 @@ export default function EditarPerfil() {
               />
             </View>
 
-            {/* Data de nascimento */}
             <Text style={estilos.label}>
               Data de nascimento
             </Text>
@@ -528,7 +516,6 @@ export default function EditarPerfil() {
               O preenchimento deste campo é opcional.
             </Text>
 
-            {/* E-mail */}
             <Text style={estilos.label}>
               E-mail da conta
             </Text>
@@ -580,7 +567,6 @@ export default function EditarPerfil() {
               </Text>
             </View>
 
-            {/* Lembretes */}
             <View style={estilos.itemPreferencia}>
               <View style={estilos.iconePreferencia}>
                 <MaterialIcons
@@ -614,7 +600,6 @@ export default function EditarPerfil() {
 
             <View style={estilos.separador} />
 
-            {/* Tema escuro */}
             <View style={estilos.itemPreferencia}>
               <View style={estilos.iconePreferencia}>
                 <MaterialIcons
@@ -648,7 +633,6 @@ export default function EditarPerfil() {
 
             <View style={estilos.separador} />
 
-            {/* Horário dos lembretes */}
             <Text style={estilos.label}>
               Horário do lembrete
             </Text>
@@ -704,9 +688,11 @@ export default function EditarPerfil() {
             </View>
           </View>
 
-          {/* Botão salvar */}
+          {/* Salvar alterações */}
           <Pressable
-            onPress={salvarAlteracoes}
+            onPress={() => {
+              void salvarAlteracoes();
+            }}
             disabled={salvando || carregandoPreferencias}
             style={({ pressed }) => [
               estilos.areaBotao,
@@ -742,7 +728,7 @@ export default function EditarPerfil() {
             </LinearGradient>
           </Pressable>
 
-          {/* Botão cancelar */}
+          {/* Cancelar edição */}
           <Pressable
             onPress={cancelarEdicao}
             disabled={salvando}
@@ -769,6 +755,7 @@ export default function EditarPerfil() {
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={estilos.bolhaBaixo}
+          pointerEvents="none"
         />
       </LinearGradient>
     </SafeAreaView>
@@ -776,7 +763,6 @@ export default function EditarPerfil() {
 }
 
 const estilos = StyleSheet.create({
-  // Estrutura principal
   container: {
     flex: 1,
     backgroundColor: Cores.fundo2,
@@ -830,7 +816,6 @@ const estilos = StyleSheet.create({
     gap: 18,
   },
 
-  // Decorações
   bolhaTopo: {
     position: "absolute",
     top: -70,
@@ -857,7 +842,6 @@ const estilos = StyleSheet.create({
     zIndex: 1,
   },
 
-  // Cabeçalho
   cabecalho: {
     flexDirection: "row",
     alignItems: "center",
@@ -895,7 +879,6 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
-  // Card da foto
   cardFoto: {
     width: "100%",
     alignItems: "center",
@@ -966,7 +949,6 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseBold,
   },
 
-  // Cards de informações
   card: {
     width: "100%",
     backgroundColor: Cores.cards,
@@ -991,7 +973,6 @@ const estilos = StyleSheet.create({
     flex: 1,
   },
 
-  // Campos
   label: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -1033,7 +1014,6 @@ const estilos = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // Preferências
   itemPreferencia: {
     flexDirection: "row",
     alignItems: "center",
@@ -1077,7 +1057,6 @@ const estilos = StyleSheet.create({
     marginVertical: 4,
   },
 
-  // Privacidade
   cardPrivacidade: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -1109,7 +1088,6 @@ const estilos = StyleSheet.create({
     lineHeight: 20,
   },
 
-  // Botões
   areaBotao: {
     marginTop: 2,
   },
@@ -1156,7 +1134,6 @@ const estilos = StyleSheet.create({
     opacity: 0.7,
   },
 
-  // Rodapé
   rodape: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
