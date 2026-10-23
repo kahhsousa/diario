@@ -15,6 +15,7 @@
     "expo-font": "57.0.1",
     "expo-glass-effect": "57.0.1",
     "expo-image": "57.0.2",
+    "expo-image-picker": "~57.0.20",
     "expo-linear-gradient": "~57.0.2",
     "expo-linking": "57.0.5",
     "expo-router": "57.0.12",
@@ -25,6 +26,7 @@
     "expo-system-ui": "57.0.2",
     "expo-web-browser": "57.0.2",
     "firebase": "^12.19.0",
+    "firestore": "^1.1.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.2",
@@ -38,6 +40,8 @@
   },
   "devDependencies": {
     "@types/react": "19.2.2",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~57.0.2",
     "typescript": "6.0.3"
   },
   "scripts": {

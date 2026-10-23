@@ -33,9 +33,9 @@ import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 
 import {
-  salvarRegistro as salvarRegistroBanco,
-  atualizarRegistro as atualizarRegistroBanco,
-} from "@/services/BancoDados";
+  salvarRegistro as salvarRegistroFirestore,
+  atualizarRegistro as atualizarRegistroFirestore,
+} from "@/services/RegistrosFirestore";
 
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
 
@@ -49,24 +49,40 @@ export default function Registrar() {
     modo?: string;
     data?: string;
     emoji?: string;
+    emocao?: string;
     titulo?: string;
     texto?: string;
   }>();
 
-  // Verifica se existe um ID válido para edição.
-  const idRegistro = Number(parametros.id);
+  // No Firestore, o ID do documento é uma string.
+  const idRegistro = parametros.id;
 
   const modoEdicao =
-    parametros.modo === "editar" &&
-    Boolean(parametros.id) &&
-    Number.isInteger(idRegistro) &&
-    idRegistro > 0;
+    parametros.modo === "editar" && Boolean(idRegistro);
 
   const [data, setData] = useState(new Date());
   const [mostrarCalendario, setMostrarCalendario] = useState(false);
 
   const [emojiSelecionado, setEmojiSelecionado] = useState("");
   const [mostrarEmojis, setMostrarEmojis] = useState(false);
+
+  const [emocaoSelecionada, setEmocaoSelecionada] = useState("");
+  const [mostrarEmocoes, setMostrarEmocoes] = useState(false);
+
+  const emocoesDisponiveis = [
+    "Felicidade",
+    "Tristeza",
+    "Ansiedade",
+    "Raiva",
+    "Medo",
+    "Calma",
+    "Frustração",
+    "Saudade",
+    "Solidão",
+    "Gratidão",
+    "Esperança",
+    "Outra emoção",
+  ];
 
   const [titulo, setTitulo] = useState("");
   const [registro, setRegistro] = useState("");
@@ -76,9 +92,11 @@ export default function Registrar() {
     setTitulo("");
     setRegistro("");
     setEmojiSelecionado("");
+    setEmocaoSelecionada("");
     setData(new Date());
     setMostrarCalendario(false);
     setMostrarEmojis(false);
+    setMostrarEmocoes(false);
   }, []);
 
   // Prepara o formulário sempre que a página recebe foco.
@@ -94,6 +112,7 @@ export default function Registrar() {
       setTitulo(parametros.titulo ?? "");
       setRegistro(parametros.texto ?? "");
       setEmojiSelecionado(parametros.emoji ?? "");
+      setEmocaoSelecionada(parametros.emocao ?? "");
 
       // Converte a data recebida para um objeto Date.
       if (parametros.data) {
@@ -126,11 +145,12 @@ export default function Registrar() {
 
       setMostrarCalendario(false);
       setMostrarEmojis(false);
+      setMostrarEmocoes(false);
     }, [
       modoEdicao,
-      parametros.id,
       parametros.data,
       parametros.emoji,
+      parametros.emocao,
       parametros.titulo,
       parametros.texto,
       limparFormulario,
@@ -160,12 +180,17 @@ export default function Registrar() {
     setMostrarEmojis(false);
   }
 
-  // Salva um novo registro ou atualiza um existente.
-  function salvarRegistro() {
-    if (!emojiSelecionado || !titulo.trim() || !registro.trim()) {
+  // Salva um novo registro ou atualiza um existente no Firestore.
+  async function salvarRegistro() {
+    if (
+      !emojiSelecionado ||
+      !emocaoSelecionada ||
+      !titulo.trim() ||
+      !registro.trim()
+    ) {
       Alert.alert(
         "Campos obrigatórios",
-        "Selecione um emoji, informe o título e escreva seu registro."
+        "Selecione um emoji e uma emoção, informe o título e escreva seu registro."
       );
 
       return;
@@ -190,18 +215,15 @@ export default function Registrar() {
         String(data.getDate()).padStart(2, "0"),
       ].join("-"),
       emoji: emojiSelecionado,
+      emocao: emocaoSelecionada,
     };
 
     try {
       // Atualiza um registro existente.
       if (modoEdicao) {
-        const idAtualizar = Number(parametros.id);
+        const idAtualizar = parametros.id;
 
-        if (
-          !parametros.id ||
-          !Number.isInteger(idAtualizar) ||
-          idAtualizar <= 0
-        ) {
+        if (!idAtualizar) {
           Alert.alert(
             "Erro",
             "Não foi possível identificar o registro que será editado."
@@ -210,20 +232,11 @@ export default function Registrar() {
           return;
         }
 
-        const resultado = atualizarRegistroBanco(
+        await atualizarRegistroFirestore(
           idAtualizar,
           usuarioContexto.codigo,
           dadosRegistro
         );
-
-        if (resultado.changes === 0) {
-          Alert.alert(
-            "Registro não atualizado",
-            "O registro não foi encontrado ou não pertence ao usuário conectado."
-          );
-
-          return;
-        }
 
         Alert.alert(
           "Sucesso!",
@@ -241,6 +254,7 @@ export default function Registrar() {
                   modo: "",
                   data: "",
                   emoji: "",
+                  emocao: "",
                   titulo: "",
                   texto: "",
                 });
@@ -252,8 +266,8 @@ export default function Registrar() {
           ]
         );
       } else {
-        // Salva um novo registro no SQLite.
-        salvarRegistroBanco(dadosRegistro);
+        // Salva um novo registro no Firestore.
+        await salvarRegistroFirestore(dadosRegistro);
 
         Alert.alert(
           "Sucesso!",
@@ -390,7 +404,10 @@ export default function Registrar() {
 
             <Pressable
               style={estilos.seletorEmoji}
-              onPress={() => setMostrarEmojis(true)}
+              onPress={() => {
+                setMostrarEmocoes(false);
+                setMostrarEmojis(true);
+              }}
               accessibilityRole="button"
               accessibilityLabel="Escolher emoji para representar seu humor"
             >
@@ -422,6 +439,68 @@ export default function Registrar() {
               onEmojiSelect={selecionarEmoji}
               emojis={emojiData}
             />
+
+            <Pressable
+              style={[estilos.seletorEmoji, estilos.seletorEmocao]}
+              onPress={() => {
+                setMostrarEmojis(false);
+                setMostrarEmocoes(!mostrarEmocoes);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Selecionar o nome da emoção"
+            >
+              <View style={estilos.caixaNomeEmocao}>
+                <MaterialCommunityIcons
+                  name="heart-outline"
+                  size={25}
+                  color={Cores.border1}
+                />
+              </View>
+
+              <View style={estilos.textosEmoji}>
+                <Text style={estilos.tituloSeletorEmoji}>
+                  {emocaoSelecionada || "Escolher uma emoção"}
+                </Text>
+                <Text style={estilos.subtituloSeletorEmoji}>
+                  Toque aqui para ver as opções
+                </Text>
+              </View>
+
+              <MaterialCommunityIcons
+                name={mostrarEmocoes ? "chevron-up" : "chevron-right"}
+                size={24}
+                color={Cores.basic}
+              />
+            </Pressable>
+
+            {mostrarEmocoes && (
+              <View style={estilos.listaEmocoes}>
+                {emocoesDisponiveis.map((emocao) => (
+                  <Pressable
+                    key={emocao}
+                    style={[
+                      estilos.opcaoEmocao,
+                      emocaoSelecionada === emocao && estilos.opcaoEmocaoSelecionada,
+                    ]}
+                    onPress={() => {
+                      setEmocaoSelecionada(emocao);
+                      setMostrarEmocoes(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Selecionar emoção ${emocao}`}
+                  >
+                    <Text style={estilos.textoOpcaoEmocao}>{emocao}</Text>
+                    {emocaoSelecionada === emocao && (
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={20}
+                        color={Cores.border1}
+                      />
+                    )}
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
 
           <View style={estilos.secao}>
@@ -690,6 +769,43 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
     marginTop: 4,
     opacity: 0.8,
+  },
+  seletorEmocao: {
+    marginTop: 12,
+  },
+  caixaNomeEmocao: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: Cores.cards,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  listaEmocoes: {
+    marginTop: 10,
+    backgroundColor: Cores.fundo1,
+    borderWidth: 1,
+    borderColor: Cores.borderInput,
+    borderRadius: 14,
+    overflow: "hidden",
+  },
+  opcaoEmocao: {
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderBottomWidth: 1,
+    borderBottomColor: Cores.borderInput,
+  },
+  opcaoEmocaoSelecionada: {
+    backgroundColor: Cores.cards,
+  },
+  textoOpcaoEmocao: {
+    color: Cores.basic,
+    fontSize: Fontes.medio1,
+    fontFamily: Fontes.baseRegular,
   },
   input: {
     backgroundColor: Cores.fundo1,

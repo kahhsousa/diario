@@ -15,60 +15,68 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
+
 import {
   buscarRegistros,
-  RegistroSalvo,
-} from "@/services/BancoDados";
-
-type Registro = RegistroSalvo & {
-  emocao: string;
-};
-
-function formatarData(data: string) {
-  const [ano, mes, dia] = data.split("-");
-
-  return `${dia}/${mes}/${ano}`;
-}
+  type RegistroSalvo,
+} from "@/services/RegistrosFirestore";
 
 export default function Registros() {
   const router = useRouter();
 
   const { usuarioContexto } = useAutenticacao();
 
-  const [registros, setRegistros] = useState<Registro[]>([]);
+  const [registros, setRegistros] = useState<RegistroSalvo[]>([]);
+
+  // Formata a data para o padrão brasileiro.
+  function formatarData(data: string) {
+    const [ano, mes, dia] = data.split("-");
+
+    return `${dia}/${mes}/${ano}`;
+  }
 
   // Carrega os registros sempre que a página recebe foco.
   useFocusEffect(
     useCallback(() => {
-      if (!usuarioContexto?.codigo) {
-        setRegistros([]);
-        return;
+      let ativo = true;
+
+      async function carregarRegistros() {
+        if (!usuarioContexto?.codigo) {
+          setRegistros([]);
+          return;
+        }
+
+        try {
+          const registrosSalvos = await buscarRegistros(
+            usuarioContexto.codigo
+          );
+
+          if (ativo) {
+            setRegistros(registrosSalvos);
+          }
+        } catch (error) {
+          console.error("Erro ao buscar registros:", error);
+
+          if (ativo) {
+            setRegistros([]);
+          }
+        }
       }
 
-      try {
-        const registrosSalvos = buscarRegistros(
-          usuarioContexto.codigo
-        );
+      carregarRegistros();
 
-        setRegistros(
-          registrosSalvos.map((registro) => ({
-            ...registro,
-            emocao: registro.emoji,
-          }))
-        );
-      } catch (error) {
-        console.error("Erro ao buscar registros:", error);
-        setRegistros([]);
-      }
-    }, [usuarioContexto?.codigo])
+      return () => {
+        ativo = false;
+      };
+    }, [usuarioContexto])
   );
-
+  
   // Abre a página com os detalhes do registro selecionado.
-  function visualizarRegistro(registro: Registro) {
+  function visualizarRegistro(registro: RegistroSalvo) {
     router.push({
       pathname: "/(auth)/visualizarRegistros",
       params: {
-        id: String(registro.id),
+        id: registro.id,
         titulo: registro.titulo,
         data: formatarData(registro.data),
         emoji: registro.emoji,

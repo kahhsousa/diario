@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+
+import { useCallback, useState } from "react";
 
 import {
   View,
@@ -12,7 +13,13 @@ import {
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter, useLocalSearchParams, Href } from "expo-router";
+import {
+  useRouter,
+  useLocalSearchParams,
+  useFocusEffect,
+  type Href,
+} from "expo-router";
+
 import MaterialIcons from "@react-native-vector-icons/material-icons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
@@ -22,9 +29,9 @@ import { useAutenticacao } from "@/hooks/use.Autenticacao";
 
 import {
   buscarRegistroPorId,
-  excluirRegistro as excluirRegistroBanco,
+  excluirRegistro,
   type RegistroSalvo,
-} from "@/services/BancoDados";
+} from "@/services/RegistrosFirestore";
 
 export default function VisualizarRegistro() {
   const router = useRouter();
@@ -33,77 +40,63 @@ export default function VisualizarRegistro() {
 
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  // Armazena o registro consultado diretamente no SQLite
   const [registro, setRegistro] = useState<RegistroSalvo | null>(null);
-
-  // Controla o carregamento e a validação do registro
   const [carregando, setCarregando] = useState(true);
   const [registroVerificado, setRegistroVerificado] = useState(false);
 
-  // Consulta o registro pelo ID e pelo usuário autenticado
-  useEffect(() => {
-    let ativo = true;
+  // Consulta o registro no Firestore.
+  useFocusEffect(
+    useCallback(() => {
+      let ativo = true;
 
-    function consultarRegistro() {
-      setCarregando(true);
-      setRegistro(null);
-      setRegistroVerificado(false);
+      async function consultarRegistro() {
+        setCarregando(true);
+        setRegistro(null);
+        setRegistroVerificado(false);
 
-      if (!usuarioContexto?.codigo) {
-        setCarregando(false);
-        return;
-      }
-
-      const registroId = Number(id);
-
-      // Verifica se o ID é válido antes da consulta
-      if (
-        !id ||
-        !Number.isInteger(registroId) ||
-        registroId <= 0
-      ) {
-        setCarregando(false);
-        setRegistroVerificado(true);
-        return;
-      }
-
-      try {
-        const registroEncontrado = buscarRegistroPorId(
-          registroId,
-          usuarioContexto.codigo
-        );
-
-        if (ativo) {
-          setRegistro(registroEncontrado);
+        if (!usuarioContexto?.codigo || !id) {
+          setCarregando(false);
           setRegistroVerificado(true);
+          return;
         }
-      } catch (error) {
-        console.error("Erro ao consultar registro:", error);
 
-        if (ativo) {
-          Alert.alert(
-            "Erro",
-            "Não foi possível carregar o registro."
+        try {
+          const registroEncontrado = await buscarRegistroPorId(
+            String(id),
+            usuarioContexto.codigo
           );
 
-          setRegistroVerificado(true);
-        }
-      } finally {
-        if (ativo) {
-          setCarregando(false);
+          if (ativo) {
+            setRegistro(registroEncontrado);
+            setRegistroVerificado(true);
+          }
+        } catch (error) {
+          console.error("Erro ao consultar registro:", error);
+
+          if (ativo) {
+            Alert.alert(
+              "Erro",
+              "Não foi possível carregar o registro."
+            );
+
+            setRegistroVerificado(true);
+          }
+        } finally {
+          if (ativo) {
+            setCarregando(false);
+          }
         }
       }
-    }
 
-    consultarRegistro();
+      consultarRegistro();
 
-    // Evita atualizar o estado após a desmontagem da tela
-    return () => {
-      ativo = false;
-    };
-  }, [id, usuarioContexto?.codigo]);
+      return () => {
+        ativo = false;
+      };
+    }, [id, usuarioContexto])
+  );
 
-  // Converte a data do banco para o formato brasileiro
+  // Converte a data para o formato brasileiro.
   function formatarData(data: string): string {
     const partes = data.split("-");
 
@@ -116,7 +109,7 @@ export default function VisualizarRegistro() {
     return `${dia}/${mes}/${ano}`;
   }
 
-  // Confirmação antes de excluir
+  // Confirma a exclusão antes de remover o registro.
   function confirmarExclusao() {
     if (!registro || !registroVerificado) {
       Alert.alert(
@@ -137,23 +130,17 @@ export default function VisualizarRegistro() {
         {
           text: "Excluir",
           style: "destructive",
-          onPress: excluir,
+          onPress: () => {
+            void excluir();
+          },
         },
       ]
     );
   }
 
-  // Exclui o registro do SQLite após validar sua propriedade
-  function excluir() {
-    if (!usuarioContexto?.codigo) {
-      Alert.alert(
-        "Erro",
-        "Não foi possível identificar o usuário."
-      );
-      return;
-    }
-
-    if (!registro || !registroVerificado) {
+  // Exclui o registro do Firestore.
+  async function excluir() {
+    if (!usuarioContexto?.codigo || !registro || !registroVerificado) {
       Alert.alert(
         "Registro indisponível",
         "Não foi possível validar este registro."
@@ -162,8 +149,8 @@ export default function VisualizarRegistro() {
     }
 
     try {
-      // Confirma novamente se o registro pertence ao usuário
-      const registroAtual = buscarRegistroPorId(
+      // Confirma que o registro ainda existe.
+      const registroAtual = await buscarRegistroPorId(
         registro.id,
         usuarioContexto.codigo
       );
@@ -179,18 +166,10 @@ export default function VisualizarRegistro() {
         return;
       }
 
-      const resultado = excluirRegistroBanco(
+      await excluirRegistro(
         registro.id,
         usuarioContexto.codigo
       );
-
-      if (resultado.changes === 0) {
-        Alert.alert(
-          "Registro não encontrado",
-          "O registro não existe mais ou não pertence à sua conta."
-        );
-        return;
-      }
 
       setRegistro(null);
 
@@ -216,13 +195,9 @@ export default function VisualizarRegistro() {
     }
   }
 
-  // Abre a tela de edição com os dados consultados no SQLite
-  function editarRegistro() {
-    if (
-      !usuarioContexto?.codigo ||
-      !registro ||
-      !registroVerificado
-    ) {
+  // Abre o registro para edição.
+  async function editarRegistro() {
+    if (!usuarioContexto?.codigo || !registro || !registroVerificado) {
       Alert.alert(
         "Registro indisponível",
         "Não foi possível validar este registro."
@@ -231,8 +206,7 @@ export default function VisualizarRegistro() {
     }
 
     try {
-      // Confirma que o registro ainda existe e pertence ao usuário
-      const registroAtual = buscarRegistroPorId(
+      const registroAtual = await buscarRegistroPorId(
         registro.id,
         usuarioContexto.codigo
       );
@@ -248,23 +222,20 @@ export default function VisualizarRegistro() {
         return;
       }
 
-      // Abre Registrar em modo de edição
       router.push({
-        pathname: "/registrar",
+        pathname: "/(auth)/registrar",
         params: {
-          id: String(registroAtual.id),
+          id: registroAtual.id,
           data: registroAtual.data,
           emoji: registroAtual.emoji,
+          emocao: registroAtual.emocao,
           titulo: registroAtual.titulo,
           texto: registroAtual.texto,
           modo: "editar",
         },
       });
     } catch (error) {
-      console.error(
-        "Erro ao validar registro para edição:",
-        error
-      );
+      console.error("Erro ao validar registro para edição:", error);
 
       Alert.alert(
         "Erro",
@@ -335,7 +306,7 @@ export default function VisualizarRegistro() {
             </View>
           )}
 
-          {/* Registro não encontrado ou não autorizado */}
+          {/* Registro não encontrado */}
           {!carregando && registroVerificado && !registro && (
             <View style={estilos.card}>
               <MaterialCommunityIcons
@@ -375,10 +346,9 @@ export default function VisualizarRegistro() {
             </View>
           )}
 
-          {/* Conteúdo apresentado somente após validar o registro */}
+          {/* Conteúdo do registro */}
           {!carregando && registroVerificado && registro && (
             <>
-              {/* Cartão do registro */}
               <View style={estilos.card}>
                 {/* Data */}
                 <View style={estilos.areaData}>
@@ -393,7 +363,7 @@ export default function VisualizarRegistro() {
                   </Text>
                 </View>
 
-                {/* Emoção */}
+                {/* Emoji e nome da emoção */}
                 <View style={estilos.areaEmocao}>
                   <View style={estilos.circuloEmoji}>
                     <Text style={estilos.emoji}>
@@ -402,7 +372,7 @@ export default function VisualizarRegistro() {
                   </View>
 
                   <Text style={estilos.nomeEmocao}>
-                    {registro.emoji}
+                    {registro.emocao}
                   </Text>
                 </View>
 
@@ -427,7 +397,9 @@ export default function VisualizarRegistro() {
 
               {/* Botão editar */}
               <Pressable
-                onPress={editarRegistro}
+                onPress={() => {
+                  void editarRegistro();
+                }}
                 style={({ pressed }) => [
                   estilos.areaBotao,
                   pressed && estilos.pressionado,
