@@ -1,6 +1,3 @@
-
-import { useCallback, useState } from "react";
-
 import {
   View,
   Text,
@@ -8,100 +5,53 @@ import {
   ScrollView,
   Pressable,
   Alert,
-  ActivityIndicator,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  useRouter,
-  useLocalSearchParams,
-  useFocusEffect,
-  type Href,
-} from "expo-router";
+import { useRouter, useLocalSearchParams, type Href } from "expo-router";
 
 import MaterialIcons from "@react-native-vector-icons/material-icons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
-import { useAutenticacao } from "@/hooks/use.Autenticacao";
-
-import {
-  buscarRegistroPorId,
-  excluirRegistro,
-  type RegistroSalvo,
-} from "@/services/RegistrosFirestore";
 
 export default function VisualizarRegistro() {
   const router = useRouter();
 
-  const { usuarioContexto } = useAutenticacao();
+  const {
+    id,
+    data,
+    emoji,
+    emocao,
+    titulo,
+    texto,
+  } = useLocalSearchParams<{
+    id: string;
+    data: string;
+    emoji: string;
+    emocao: string;
+    titulo: string;
+    texto: string;
+  }>();
 
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // Organiza os dados recebidos pela navegação.
+  const registro = {
+    id: id ?? "",
+    data: data ?? "",
+    emoji: emoji ?? "",
+    emocao: emocao ?? "",
+    titulo: titulo ?? "",
+    texto: texto ?? "",
+  };
 
-  const [registro, setRegistro] = useState<RegistroSalvo | null>(null);
-  const [carregando, setCarregando] = useState(true);
-  const [registroVerificado, setRegistroVerificado] = useState(false);
-
-  // Consulta o registro no Firestore.
-  useFocusEffect(
-    useCallback(() => {
-      let ativo = true;
-
-      async function consultarRegistro() {
-        setCarregando(true);
-        setRegistro(null);
-        setRegistroVerificado(false);
-
-        if (!usuarioContexto?.codigo || !id) {
-          setCarregando(false);
-          setRegistroVerificado(true);
-          return;
-        }
-
-        try {
-          const registroEncontrado = await buscarRegistroPorId(
-            String(id),
-            usuarioContexto.codigo
-          );
-
-          if (ativo) {
-            setRegistro(registroEncontrado);
-            setRegistroVerificado(true);
-          }
-        } catch (error) {
-          console.error("Erro ao consultar registro:", error);
-
-          if (ativo) {
-            Alert.alert(
-              "Erro",
-              "Não foi possível carregar o registro."
-            );
-
-            setRegistroVerificado(true);
-          }
-        } finally {
-          if (ativo) {
-            setCarregando(false);
-          }
-        }
-      }
-
-      consultarRegistro();
-
-      return () => {
-        ativo = false;
-      };
-    }, [id, usuarioContexto])
-  );
-
-  // Converte a data para o formato brasileiro.
-  function formatarData(data: string): string {
-    const partes = data.split("-");
+  // Converte a data para o formato brasileiro, quando necessário.
+  function formatarData(dataRegistro: string): string {
+    const partes = dataRegistro.split("-");
 
     if (partes.length !== 3) {
-      return data;
+      return dataRegistro;
     }
 
     const [ano, mes, dia] = partes;
@@ -109,19 +59,11 @@ export default function VisualizarRegistro() {
     return `${dia}/${mes}/${ano}`;
   }
 
-  // Confirma a exclusão antes de remover o registro.
+  // Confirma a exclusão do registro.
   function confirmarExclusao() {
-    if (!registro || !registroVerificado) {
-      Alert.alert(
-        "Registro indisponível",
-        "Não foi possível validar este registro."
-      );
-      return;
-    }
-
     Alert.alert(
       "Excluir registro",
-      "Tem certeza de que deseja excluir este registro? Essa ação não poderá ser desfeita.",
+      "Deseja excluir este registro da demonstração?",
       [
         {
           text: "Cancelar",
@@ -130,118 +72,42 @@ export default function VisualizarRegistro() {
         {
           text: "Excluir",
           style: "destructive",
+          onPress: excluirRegistro,
+        },
+      ]
+    );
+  }
+
+  // Simula a exclusão na versão de demonstração.
+  function excluirRegistro() {
+    Alert.alert(
+      "Demonstração",
+      "A exclusão não altera a lista de registros nesta versão.",
+      [
+        {
+          text: "OK",
           onPress: () => {
-            void excluir();
+            router.replace("/(auth)/registros" as Href);
           },
         },
       ]
     );
   }
 
-  // Exclui o registro do Firestore.
-  async function excluir() {
-    if (!usuarioContexto?.codigo || !registro || !registroVerificado) {
-      Alert.alert(
-        "Registro indisponível",
-        "Não foi possível validar este registro."
-      );
-      return;
-    }
-
-    try {
-      // Confirma que o registro ainda existe.
-      const registroAtual = await buscarRegistroPorId(
-        registro.id,
-        usuarioContexto.codigo
-      );
-
-      if (!registroAtual) {
-        setRegistro(null);
-
-        Alert.alert(
-          "Registro não encontrado",
-          "Este registro não existe ou não pertence à sua conta."
-        );
-
-        return;
-      }
-
-      await excluirRegistro(
-        registro.id,
-        usuarioContexto.codigo
-      );
-
-      setRegistro(null);
-
-      Alert.alert(
-        "Registro excluído",
-        "O registro foi excluído com sucesso.",
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              router.replace("/(auth)/registros" as Href);
-            },
-          },
-        ]
-      );
-    } catch (error) {
-      console.error("Erro ao excluir registro:", error);
-
-      Alert.alert(
-        "Erro",
-        "Não foi possível excluir o registro. Tente novamente."
-      );
-    }
-  }
-
-  // Abre o registro para edição.
-  async function editarRegistro() {
-    if (!usuarioContexto?.codigo || !registro || !registroVerificado) {
-      Alert.alert(
-        "Registro indisponível",
-        "Não foi possível validar este registro."
-      );
-      return;
-    }
-
-    try {
-      const registroAtual = await buscarRegistroPorId(
-        registro.id,
-        usuarioContexto.codigo
-      );
-
-      if (!registroAtual) {
-        setRegistro(null);
-
-        Alert.alert(
-          "Registro não encontrado",
-          "Este registro não existe ou não pertence à sua conta."
-        );
-
-        return;
-      }
-
-      router.push({
-        pathname: "/(auth)/registrar",
-        params: {
-          id: registroAtual.id,
-          data: registroAtual.data,
-          emoji: registroAtual.emoji,
-          emocao: registroAtual.emocao,
-          titulo: registroAtual.titulo,
-          texto: registroAtual.texto,
-          modo: "editar",
-        },
-      });
-    } catch (error) {
-      console.error("Erro ao validar registro para edição:", error);
-
-      Alert.alert(
-        "Erro",
-        "Não foi possível abrir o registro para edição."
-      );
-    }
+  // Abre o formulário com os dados atuais para edição.
+  function editarRegistro() {
+    router.push({
+      pathname: "/(auth)/registrar",
+      params: {
+        id: registro.id,
+        data: registro.data,
+        emoji: registro.emoji,
+        emocao: registro.emocao,
+        titulo: registro.titulo,
+        texto: registro.texto,
+        modo: "editar",
+      },
+    });
   }
 
   return (
@@ -263,7 +129,7 @@ export default function VisualizarRegistro() {
           contentContainerStyle={estilos.conteudo}
           showsVerticalScrollIndicator={false}
         >
-          {/* Cabeçalho com botão de voltar */}
+          {/* Cabeçalho */}
           <View style={estilos.cabecalho}>
             <Pressable
               onPress={() => router.back()}
@@ -292,22 +158,8 @@ export default function VisualizarRegistro() {
             </View>
           </View>
 
-          {/* Estado de carregamento */}
-          {carregando && (
-            <View style={estilos.estado}>
-              <ActivityIndicator
-                size="large"
-                color={Cores.border1}
-              />
-
-              <Text style={estilos.textoEstado}>
-                Carregando registro...
-              </Text>
-            </View>
-          )}
-
-          {/* Registro não encontrado */}
-          {!carregando && registroVerificado && !registro && (
+          {/* Mensagem se não houver dados */}
+          {!registro.id ? (
             <View style={estilos.card}>
               <MaterialCommunityIcons
                 name="file-question-outline"
@@ -319,8 +171,8 @@ export default function VisualizarRegistro() {
                 Registro indisponível
               </Text>
 
-              <Text style={estilos.textoEstado}>
-                Este registro não foi encontrado ou não pertence à sua conta.
+              <Text style={estilos.textoRegistro}>
+                Não foi possível encontrar os dados deste registro.
               </Text>
 
               <Pressable
@@ -344,11 +196,9 @@ export default function VisualizarRegistro() {
                 </LinearGradient>
               </Pressable>
             </View>
-          )}
-
-          {/* Conteúdo do registro */}
-          {!carregando && registroVerificado && registro && (
+          ) : (
             <>
+              {/* Cartão do registro */}
               <View style={estilos.card}>
                 {/* Data */}
                 <View style={estilos.areaData}>
@@ -363,7 +213,7 @@ export default function VisualizarRegistro() {
                   </Text>
                 </View>
 
-                {/* Emoji e nome da emoção */}
+                {/* Emoji e emoção */}
                 <View style={estilos.areaEmocao}>
                   <View style={estilos.circuloEmoji}>
                     <Text style={estilos.emoji}>
@@ -397,9 +247,7 @@ export default function VisualizarRegistro() {
 
               {/* Botão editar */}
               <Pressable
-                onPress={() => {
-                  void editarRegistro();
-                }}
+                onPress={editarRegistro}
                 style={({ pressed }) => [
                   estilos.areaBotao,
                   pressed && estilos.pressionado,
@@ -660,21 +508,6 @@ const estilos = StyleSheet.create({
     color: Cores.basic,
     fontSize: Fontes.medio2,
     fontFamily: Fontes.baseBold,
-  },
-
-  estado: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 40,
-    gap: 15,
-  },
-
-  textoEstado: {
-    color: Cores.basic,
-    fontSize: Fontes.medio1,
-    fontFamily: Fontes.baseRegular,
-    textAlign: "center",
-    lineHeight: 24,
   },
 
   pressionado: {

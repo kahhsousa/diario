@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   View,
   Text,
@@ -14,13 +14,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import MaterialIcons from "@react-native-vector-icons/material-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { updateProfile } from "firebase/auth";
 
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
-import { useAutenticacao } from "@/hooks/use.Autenticacao";
-import { autenticacao } from "@/services/Firebase";
 
 type PreferenciasPerfil = {
   apelido: string;
@@ -33,15 +29,9 @@ type PreferenciasPerfil = {
 export default function EditarPerfil() {
   const router = useRouter();
 
-  const {
-    usuarioContexto,
-    logarContexto,
-    carregando,
-  } = useAutenticacao();
-
-  // Informações pessoais
-  const [nome, setNome] = useState("");
-  const [apelido, setApelido] = useState("");
+  // Informações fictícias para a demonstração
+  const [nome, setNome] = useState("Usuário de demonstração");
+  const [apelido, setApelido] = useState("Usuário");
   const [dataNascimento, setDataNascimento] = useState("");
 
   // Preferências
@@ -49,74 +39,8 @@ export default function EditarPerfil() {
   const [temaEscuro, setTemaEscuro] = useState(true);
   const [horario, setHorario] = useState("20:00");
 
-  // Estados de carregamento
-  const [carregandoPreferencias, setCarregandoPreferencias] =
-    useState(true);
+  // Estado de salvamento
   const [salvando, setSalvando] = useState(false);
-
-  // Identifica as preferências de cada usuário
-  const chavePreferencias = usuarioContexto?.codigo
-    ? `diarioDigital:perfil:${usuarioContexto.codigo}`
-    : null;
-
-  // Carrega o nome e as preferências do usuário
-  useEffect(() => {
-    let ativo = true;
-
-    async function carregarPreferencias() {
-      setCarregandoPreferencias(true);
-
-      try {
-        if (!chavePreferencias) {
-          return;
-        }
-
-        const dadosSalvos =
-          await AsyncStorage.getItem(chavePreferencias);
-
-        if (!ativo) {
-          return;
-        }
-
-        setNome(usuarioContexto?.nome ?? "");
-
-        if (!dadosSalvos) {
-          return;
-        }
-
-        const preferencias: PreferenciasPerfil =
-          JSON.parse(dadosSalvos);
-
-        setApelido(preferencias.apelido ?? "");
-        setDataNascimento(preferencias.dataNascimento ?? "");
-        setLembretes(preferencias.lembretes ?? false);
-        setTemaEscuro(preferencias.temaEscuro ?? true);
-        setHorario(preferencias.horario ?? "20:00");
-      } catch (erro) {
-        console.error(
-          "Erro ao carregar as preferências:",
-          erro
-        );
-
-        if (ativo) {
-          Alert.alert(
-            "Erro",
-            "Não foi possível carregar suas preferências."
-          );
-        }
-      } finally {
-        if (ativo) {
-          setCarregandoPreferencias(false);
-        }
-      }
-    }
-
-    void carregarPreferencias();
-
-    return () => {
-      ativo = false;
-    };
-  }, [chavePreferencias, usuarioContexto?.nome]);
 
   // Valida a data de nascimento
   function validarData(data: string) {
@@ -144,9 +68,9 @@ export default function EditarPerfil() {
     return /^([01]\d|2[0-3]):[0-5]\d$/.test(valor);
   }
 
-  // Salva as alterações do perfil
+  // Salva as alterações somente durante a demonstração
   async function salvarAlteracoes() {
-    if (salvando || carregandoPreferencias) {
+    if (salvando) {
       return;
     }
 
@@ -174,42 +98,9 @@ export default function EditarPerfil() {
       return;
     }
 
-    if (!usuarioContexto?.codigo || !chavePreferencias) {
-      Alert.alert(
-        "Erro",
-        "Não foi possível identificar o usuário conectado."
-      );
-      return;
-    }
-
-    const usuarioFirebase = autenticacao.currentUser;
-
-    if (
-      !usuarioFirebase ||
-      usuarioFirebase.uid !== usuarioContexto.codigo
-    ) {
-      Alert.alert(
-        "Sessão inválida",
-        "Faça login novamente para editar seu perfil."
-      );
-      return;
-    }
-
     setSalvando(true);
 
     try {
-      // Atualiza o nome no Firebase Authentication
-      await updateProfile(usuarioFirebase, {
-        displayName: nome.trim(),
-      });
-
-      // Atualiza os dados do usuário no contexto
-      await logarContexto({
-        ...usuarioContexto,
-        nome: nome.trim(),
-      });
-
-      // Organiza as preferências
       const preferencias: PreferenciasPerfil = {
         apelido: apelido.trim(),
         dataNascimento: dataNascimento.trim(),
@@ -218,28 +109,22 @@ export default function EditarPerfil() {
         horario: horario.trim(),
       };
 
-      // Salva as preferências no dispositivo
-      await AsyncStorage.setItem(
-        chavePreferencias,
-        JSON.stringify(preferencias)
-      );
+      // Os dados são usados apenas para a demonstração.
+      // Não são enviados para um banco de dados.
+      console.log("Perfil de demonstração:", {
+        nome: nome.trim(),
+        preferencias,
+      });
 
       Alert.alert(
         "Perfil atualizado!",
-        "Suas informações foram salvas com sucesso.",
+        "As alterações foram aplicadas nesta demonstração. Elas não serão salvas permanentemente.",
         [
           {
             text: "OK",
             onPress: () => router.back(),
           },
         ]
-      );
-    } catch (erro) {
-      console.error("Erro ao salvar o perfil:", erro);
-
-      Alert.alert(
-        "Erro ao salvar",
-        "Não foi possível salvar todas as informações. Verifique sua conexão e tente novamente."
       );
     } finally {
       setSalvando(false);
@@ -273,59 +158,7 @@ export default function EditarPerfil() {
   function alterarFoto() {
     Alert.alert(
       "Foto de perfil",
-      "A seleção de imagens será implementada posteriormente."
-    );
-  }
-
-  // Aguarda o carregamento da sessão e das preferências
-  if (carregando || carregandoPreferencias) {
-    return (
-      <SafeAreaView style={estilos.container}>
-        <LinearGradient
-          colors={[Cores.fundo2, Cores.fundo1]}
-          style={estilos.carregamento}
-        >
-          <ActivityIndicator
-            size="large"
-            color={Cores.border1}
-          />
-
-          <Text style={estilos.textoCarregamento}>
-            Carregando seu perfil...
-          </Text>
-        </LinearGradient>
-      </SafeAreaView>
-    );
-  }
-
-  // Impede a edição sem um usuário identificado
-  if (!usuarioContexto) {
-    return (
-      <SafeAreaView style={estilos.container}>
-        <LinearGradient
-          colors={[Cores.fundo2, Cores.fundo1]}
-          style={estilos.carregamento}
-        >
-          <MaterialIcons
-            name="person-outline"
-            size={50}
-            color={Cores.border1}
-          />
-
-          <Text style={estilos.textoCarregamento}>
-            Não foi possível carregar seu perfil.
-          </Text>
-
-          <Pressable
-            onPress={() => router.replace("/login")}
-            style={estilos.botaoVoltarLogin}
-          >
-            <Text style={estilos.textoBotaoVoltarLogin}>
-              Voltar para o login
-            </Text>
-          </Pressable>
-        </LinearGradient>
-      </SafeAreaView>
+      "A seleção de imagens não está disponível nesta demonstração."
     );
   }
 
@@ -534,9 +367,8 @@ export default function EditarPerfil() {
 
               <TextInput
                 style={estilos.input}
-                value={usuarioContexto.email ?? ""}
+                value="usuario@exemplo.com"
                 editable={false}
-                placeholder="E-mail não disponível"
                 placeholderTextColor={Cores.basic}
                 accessibilityLabel="E-mail da conta"
               />
@@ -549,7 +381,7 @@ export default function EditarPerfil() {
             </View>
 
             <Text style={estilos.observacao}>
-              O e-mail é exibido apenas para consulta.
+              E-mail fictício utilizado nesta demonstração.
             </Text>
           </View>
 
@@ -681,9 +513,9 @@ export default function EditarPerfil() {
               </Text>
 
               <Text style={estilos.descricaoPrivacidade}>
-                Suas informações pessoais devem ser protegidas.
-                Mantenha seus dados seguros e utilize o
-                aplicativo de forma consciente.
+                Esta versão utiliza informações fictícias para
+                demonstração. Não há salvamento permanente
+                dos dados do perfil.
               </Text>
             </View>
           </View>
@@ -693,12 +525,11 @@ export default function EditarPerfil() {
             onPress={() => {
               void salvarAlteracoes();
             }}
-            disabled={salvando || carregandoPreferencias}
+            disabled={salvando}
             style={({ pressed }) => [
               estilos.areaBotao,
               pressed && estilos.pressionado,
-              (salvando || carregandoPreferencias) &&
-                estilos.botaoDesabilitado,
+              salvando && estilos.botaoDesabilitado,
             ]}
           >
             <LinearGradient
@@ -770,37 +601,6 @@ const estilos = StyleSheet.create({
 
   fundo: {
     flex: 1,
-  },
-
-  carregamento: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 25,
-    gap: 15,
-  },
-
-  textoCarregamento: {
-    color: Cores.basic,
-    fontSize: Fontes.medio1,
-    fontFamily: Fontes.baseRegular,
-    textAlign: "center",
-  },
-
-  botaoVoltarLogin: {
-    backgroundColor: Cores.cards,
-    borderWidth: 1,
-    borderColor: Cores.border1,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    marginTop: 8,
-  },
-
-  textoBotaoVoltarLogin: {
-    color: Cores.basic,
-    fontSize: Fontes.medio1,
-    fontFamily: Fontes.baseBold,
   },
 
   rolagem: {

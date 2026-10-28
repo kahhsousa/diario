@@ -12,23 +12,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Href } from "expo-router";
 
-import { useAutenticacao } from "@/hooks/use.Autenticacao";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 
 export default function Login() {
-  // Armazena o e-mail digitado pelo usuário.
   const [email, setEmail] = useState("");
-
-  // Armazena a senha somente durante o processo de login.
   const [senha, setSenha] = useState("");
+  const [carregando, setCarregando] = useState(false);
 
-  // Recupera a função de login e o estado de carregamento da autenticação.
-  const { validarUsuario, carregando } = useAutenticacao();
-
-  // Realiza o login do usuário com o Firebase.
-  async function entrar() {
-    // Verifica se os campos obrigatórios foram preenchidos.
+  // Valida os campos e simula o login.
+  function entrar() {
     if (!email.trim() || !senha) {
       Alert.alert(
         "Campos obrigatórios",
@@ -37,27 +30,26 @@ export default function Login() {
       return;
     }
 
-    try {
-      // Envia as credenciais para o Firebase.
-      const retorno = await validarUsuario(email.trim(), senha);
-
-      // Exibe a mensagem caso o login não seja realizado.
-      if (!retorno.sucesso) {
-        Alert.alert("Falha no login", retorno.mensagem);
-        return;
-      }
-
-      // O Firebase atualiza o contexto de autenticação.
-      // O app/_layout.tsx controla o redirecionamento das rotas.
-    } catch (error) {
-      // Registra erros inesperados para ajudar na identificação de problemas.
-      console.error("Erro ao realizar login:", error);
-
-      Alert.alert(
-        "Falha no login",
-        "Não foi possível entrar. Tente novamente."
-      );
+    if (carregando) {
+      return;
     }
+
+    setCarregando(true);
+
+    Alert.alert(
+      "Login de demonstração",
+      "Acesso liberado para a demonstração do Diário Digital. Nenhuma autenticação real foi realizada.",
+      [
+        {
+          text: "Continuar",
+          onPress: () => {
+            router.replace("/(auth)/registros" as Href);
+          },
+        },
+      ]
+    );
+
+    setCarregando(false);
   }
 
   return (
@@ -78,12 +70,12 @@ export default function Login() {
         <View style={estilos.card}>
           {/* Logotipo do aplicativo */}
           <Image
-            source={require("../../assets/images/layout/logoPsicoAcessivel.png")}
+              source={require("../../assets/images/layout/logoPsicoAcessivel.png")}
             style={estilos.logo}
             resizeMode="contain"
           />
 
-          {/* Título e descrição da página */}
+          {/* Título e descrição */}
           <Text style={estilos.titulo}>ENTRAR</Text>
 
           <Text style={estilos.subtitulo}>
@@ -116,12 +108,12 @@ export default function Login() {
             onChangeText={setSenha}
           />
 
-          {/* Link para recuperação de senha */}
+          {/* Recuperação de senha */}
           <Pressable
             onPress={() =>
               Alert.alert(
                 "Recuperação de senha",
-                "A recuperação de senha ainda precisa ser implementada."
+                "A recuperação de senha não está disponível no modo de demonstração."
               )
             }
           >
@@ -130,7 +122,7 @@ export default function Login() {
             </Text>
           </Pressable>
 
-          {/* Botão para entrar na conta */}
+          {/* Botão para entrar */}
           <Pressable
             onPress={entrar}
             disabled={carregando}
@@ -150,7 +142,7 @@ export default function Login() {
             </LinearGradient>
           </Pressable>
 
-          {/* Separador entre as opções de login */}
+          {/* Separador */}
           <View style={estilos.separador}>
             <View style={estilos.linha} />
 
@@ -159,13 +151,13 @@ export default function Login() {
             <View style={estilos.linha} />
           </View>
 
-          {/* Opção de login com Google */}
+          {/* Login com Google */}
           <Pressable
             style={estilos.botaoGoogle}
             onPress={() =>
               Alert.alert(
                 "Login com Google",
-                "A autenticação com Google ainda precisa ser implementada."
+                "A autenticação com Google não está disponível no modo de demonstração."
               )
             }
           >
@@ -174,7 +166,7 @@ export default function Login() {
             </Text>
           </Pressable>
 
-          {/* Link para a página de cadastro */}
+          {/* Link para cadastro */}
           <Pressable
             onPress={() => router.push("/cadastro" as Href)}
           >
@@ -201,13 +193,11 @@ export default function Login() {
 
 // Estilos visuais da tela de login.
 const estilos = StyleSheet.create({
-  // Estrutura principal da tela.
   container: {
     flex: 1,
     backgroundColor: Cores.fundo2,
   },
 
-  // Fundo com gradiente e conteúdo centralizado.
   fundo: {
     flex: 1,
     justifyContent: "center",
@@ -215,7 +205,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 20,
   },
 
-  // Elemento decorativo no topo.
   bolhaTopo: {
     position: "absolute",
     top: -70,
@@ -229,7 +218,6 @@ const estilos = StyleSheet.create({
     zIndex: 1,
   },
 
-  // Elemento decorativo na parte inferior.
   bolhaBaixo: {
     position: "absolute",
     bottom: -70,
@@ -242,7 +230,6 @@ const estilos = StyleSheet.create({
     opacity: 0.8,
   },
 
-  // Cartão que contém o formulário.
   card: {
     width: "100%",
     backgroundColor: Cores.cards,
@@ -254,7 +241,6 @@ const estilos = StyleSheet.create({
     zIndex: 2,
   },
 
-  // Logotipo do aplicativo.
   logo: {
     width: 90,
     height: 90,
@@ -262,7 +248,6 @@ const estilos = StyleSheet.create({
     marginBottom: 15,
   },
 
-  // Título principal.
   titulo: {
     color: Cores.basic,
     fontSize: Fontes.grande1,
@@ -271,7 +256,6 @@ const estilos = StyleSheet.create({
     marginBottom: 8,
   },
 
-  // Texto abaixo do título.
   subtitulo: {
     color: Cores.basic,
     fontSize: Fontes.medio1,
@@ -281,7 +265,6 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
-  // Identificação dos campos.
   label: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -290,7 +273,6 @@ const estilos = StyleSheet.create({
     marginTop: 10,
   },
 
-  // Aparência dos campos de entrada.
   input: {
     backgroundColor: Cores.fundo1,
     borderWidth: 1,
@@ -304,7 +286,6 @@ const estilos = StyleSheet.create({
     marginBottom: 10,
   },
 
-  // Link para recuperação de senha.
   esqueciSenha: {
     color: Cores.border2,
     fontSize: Fontes.pequeno,
@@ -313,7 +294,6 @@ const estilos = StyleSheet.create({
     marginBottom: 20,
   },
 
-  // Botão principal.
   botao: {
     width: "100%",
     borderRadius: 16,
@@ -322,33 +302,28 @@ const estilos = StyleSheet.create({
     justifyContent: "center",
   },
 
-  // Aparência do botão enquanto está desabilitado.
   botaoDesabilitado: {
     opacity: 0.6,
   },
 
-  // Texto do botão principal.
   textoBotao: {
     color: Cores.basic,
     fontSize: Fontes.medio2,
     fontFamily: Fontes.baseBold,
   },
 
-  // Organização do separador.
   separador: {
     flexDirection: "row",
     alignItems: "center",
     marginVertical: 20,
   },
 
-  // Linhas laterais do separador.
   linha: {
     flex: 1,
     height: 1,
     backgroundColor: Cores.borderInput,
   },
 
-  // Texto central do separador.
   textoSeparador: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -356,7 +331,6 @@ const estilos = StyleSheet.create({
     marginHorizontal: 10,
   },
 
-  // Botão de login com Google.
   botaoGoogle: {
     flexDirection: "row",
     alignItems: "center",
@@ -367,14 +341,12 @@ const estilos = StyleSheet.create({
     marginBottom: 20,
   },
 
-  // Texto do botão de login com Google.
   textoGoogle: {
     color: Cores.fundo2,
     fontSize: Fontes.medio1,
     fontFamily: Fontes.baseBold,
   },
 
-  // Texto do link de cadastro.
   link: {
     textAlign: "center",
     color: Cores.basic,
@@ -382,7 +354,6 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
   },
 
-  // Destaque do link de cadastro.
   linkDestaque: {
     color: Cores.border2,
     fontFamily: Fontes.baseBold,

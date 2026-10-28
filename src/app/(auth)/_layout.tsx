@@ -5,20 +5,8 @@ import MaterialIcons from "@react-native-vector-icons/material-icons";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 
-import { useEffect } from "react";
-import { criarTabelas } from "@/services/BancoDados";
-
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-
-// Inicializa as tabelas do banco de dados.
-useEffect(() => {
-  try {
-    criarTabelas();
-  } catch (error) {
-    console.error("Erro ao inicializar o banco de dados:", error);
-  }
-}, []);
 
   return (
     <Tabs
@@ -102,15 +90,16 @@ useEffect(() => {
           ),
         }}
       />
-      {/* Edição de perfil: não aparece no menu */}
-<Tabs.Screen
-  name="editarPerfil"
-  options={{
-    href: null,
-  }}
-/>
 
-      {/* Visualização: não aparece no menu */}
+      {/* Edição de perfil: não aparece no menu */}
+      <Tabs.Screen
+        name="editarPerfil"
+        options={{
+          href: null,
+        }}
+      />
+
+      {/* Visualização de registros: não aparece no menu */}
       <Tabs.Screen
         name="visualizarRegistros"
         options={{

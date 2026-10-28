@@ -6,27 +6,57 @@ import {
   ScrollView,
 } from "react-native";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
-import { useAutenticacao } from "@/hooks/use.Autenticacao";
 
-import {
-  buscarRegistros,
-  type RegistroSalvo,
-} from "@/services/RegistrosFirestore";
+type RegistroSalvo = {
+  id: string;
+  titulo: string;
+  texto: string;
+  data: string;
+  emoji: string;
+  emocao: string;
+};
 
 export default function Registros() {
   const router = useRouter();
 
-  const { usuarioContexto } = useAutenticacao();
-
-  const [registros, setRegistros] = useState<RegistroSalvo[]>([]);
+  // Registros de exemplo para a demonstração.
+  const [registros] = useState<RegistroSalvo[]>([
+    {
+      id: "1",
+      titulo: "Um dia especial",
+      texto:
+        "Hoje foi um dia muito bom. Consegui conversar com meus amigos e aproveitar os pequenos momentos.",
+      data: "2026-10-25",
+      emoji: "😊",
+      emocao: "Felicidade",
+    },
+    {
+      id: "2",
+      titulo: "Um momento de reflexão",
+      texto:
+        "Hoje tirei um tempo para pensar sobre meus sentimentos e organizar meus pensamentos.",
+      data: "2026-10-26",
+      emoji: "😌",
+      emocao: "Calma",
+    },
+    {
+      id: "3",
+      titulo: "Um dia desafiador",
+      texto:
+        "Tive algumas preocupações durante o dia, mas estou tentando lidar com tudo no meu próprio ritmo.",
+      data: "2026-10-27",
+      emoji: "😟",
+      emocao: "Ansiedade",
+    },
+  ]);
 
   // Formata a data para o padrão brasileiro.
   function formatarData(data: string) {
@@ -35,42 +65,6 @@ export default function Registros() {
     return `${dia}/${mes}/${ano}`;
   }
 
-  // Carrega os registros sempre que a página recebe foco.
-  useFocusEffect(
-    useCallback(() => {
-      let ativo = true;
-
-      async function carregarRegistros() {
-        if (!usuarioContexto?.codigo) {
-          setRegistros([]);
-          return;
-        }
-
-        try {
-          const registrosSalvos = await buscarRegistros(
-            usuarioContexto.codigo
-          );
-
-          if (ativo) {
-            setRegistros(registrosSalvos);
-          }
-        } catch (error) {
-          console.error("Erro ao buscar registros:", error);
-
-          if (ativo) {
-            setRegistros([]);
-          }
-        }
-      }
-
-      carregarRegistros();
-
-      return () => {
-        ativo = false;
-      };
-    }, [usuarioContexto])
-  );
-  
   // Abre a página com os detalhes do registro selecionado.
   function visualizarRegistro(registro: RegistroSalvo) {
     router.push({

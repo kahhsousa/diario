@@ -5,10 +5,8 @@ import {
   StyleSheet,
   ScrollView,
   Alert,
-  ActivityIndicator,
 } from "react-native";
 
-import { useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Href } from "expo-router";
@@ -16,50 +14,19 @@ import MaterialIcons from "@react-native-vector-icons/material-icons";
 
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
-import { useAutenticacao } from "@/hooks/use.Autenticacao";
 
 export default function Perfil() {
-  const {
-    usuarioContexto,
-    deslogar,
-    deslogarContexto,
-    carregando,
-  } = useAutenticacao();
+  // Informações fictícias para a demonstração
+  const usuario = {
+    nome: "Usuário de demonstração",
+    email: "usuario@exemplo.com",
+  };
 
-  const [saindo, setSaindo] = useState(false);
-
-  // Encerra a sessão do usuário.
-  async function sair() {
-    if (saindo) return;
-
-    setSaindo(true);
-
-    try {
-      const retorno = await deslogar();
-
-      if (retorno.sucesso) {
-        await deslogarContexto();
-        router.replace("/login" as Href);
-      } else {
-        Alert.alert("Erro ao sair", retorno.mensagem);
-      }
-    } catch (erro) {
-      console.error("Erro ao encerrar a sessão:", erro);
-
-      Alert.alert(
-        "Erro",
-        "Não foi possível encerrar sua sessão. Tente novamente."
-      );
-    } finally {
-      setSaindo(false);
-    }
-  }
-
-  // Solicita confirmação antes de encerrar a sessão.
-  function confirmarSaida() {
+  // Volta para a tela inicial, sem encerrar uma sessão real.
+  function sair() {
     Alert.alert(
-      "Sair da conta",
-      "Tem certeza de que deseja sair do Diário Digital?",
+      "Sair do perfil",
+      "Deseja voltar para a tela inicial do Diário Digital?",
       [
         {
           text: "Cancelar",
@@ -67,10 +34,7 @@ export default function Perfil() {
         },
         {
           text: "Sair",
-          style: "destructive",
-          onPress: () => {
-            void sair();
-          },
+          onPress: () => router.replace("/" as Href),
         },
       ]
     );
@@ -86,49 +50,7 @@ export default function Perfil() {
 
   // Abre a tela de edição do perfil.
   function editarPerfil() {
-    router.push("/(auth)/editarPerfil");
-  }
-
-  // Aguarda a restauração da sessão.
-  if (carregando) {
-    return (
-      <SafeAreaView style={estilos.carregando}>
-        <ActivityIndicator
-          size="large"
-          color={Cores.border2}
-        />
-
-        <Text style={estilos.textoCarregando}>
-          Carregando perfil...
-        </Text>
-      </SafeAreaView>
-    );
-  }
-
-  // Evita exibir um perfil sem usuário autenticado.
-  if (!usuarioContexto) {
-    return (
-      <SafeAreaView style={estilos.carregando}>
-        <MaterialIcons
-          name="account-circle"
-          size={55}
-          color={Cores.border2}
-        />
-
-        <Text style={estilos.textoCarregando}>
-          Nenhum usuário conectado.
-        </Text>
-
-        <Pressable
-          onPress={() => router.replace("/login" as Href)}
-          style={estilos.botaoLogin}
-        >
-          <Text style={estilos.textoBotaoLogin}>
-            Ir para o login
-          </Text>
-        </Pressable>
-      </SafeAreaView>
-    );
+    router.push("/(auth)/editarPerfil" as Href);
   }
 
   return (
@@ -182,14 +104,14 @@ export default function Perfil() {
                 style={estilos.nomeUsuario}
                 numberOfLines={2}
               >
-                {usuarioContexto.nome?.trim() || "Usuário"}
+                {usuario.nome}
               </Text>
 
               <Text
                 style={estilos.emailUsuario}
                 numberOfLines={2}
               >
-                {usuarioContexto.email || "E-mail não disponível"}
+                {usuario.email}
               </Text>
 
               <View style={estilos.identificacao}>
@@ -200,7 +122,7 @@ export default function Perfil() {
                 />
 
                 <Text style={estilos.textoIdentificacao}>
-                  Conta conectada
+                  Perfil de demonstração
                 </Text>
               </View>
 
@@ -308,8 +230,9 @@ export default function Perfil() {
                 </Text>
 
                 <Text style={estilos.descricaoOpcao}>
-                  Seus relatos são pessoais. Proteja o acesso
-                  à sua conta e ao seu dispositivo.
+                  Seus relatos são pessoais. Nesta versão de
+                  demonstração, os dados são fictícios e não
+                  existe uma conta conectada.
                 </Text>
               </View>
             </View>
@@ -317,30 +240,22 @@ export default function Perfil() {
 
           {/* Botão de sair */}
           <Pressable
-            onPress={confirmarSaida}
-            disabled={saindo}
+            onPress={sair}
             style={({ pressed }) => [
               estilos.areaBotaoSair,
               pressed && estilos.botaoPressionado,
-              saindo && estilos.botaoDesabilitado,
             ]}
             accessibilityRole="button"
           >
-            {saindo ? (
-              <ActivityIndicator color={Cores.basic} />
-            ) : (
-              <>
-                <MaterialIcons
-                  name="logout"
-                  size={22}
-                  color={Cores.basic}
-                />
+            <MaterialIcons
+              name="logout"
+              size={22}
+              color={Cores.basic}
+            />
 
-                <Text style={estilos.textoBotaoSair}>
-                  Sair da conta
-                </Text>
-              </>
-            )}
+            <Text style={estilos.textoBotaoSair}>
+              Voltar para o início
+            </Text>
           </Pressable>
 
           {/* Rodapé */}

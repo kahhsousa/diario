@@ -1,57 +1,26 @@
 import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, useSegments, Href } from "expo-router";
+import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 
-import { AutenticacaoProvider } from "@/context/AutenticacaoContexto";
-import { useAutenticacao } from "@/hooks/use.Autenticacao";
-
 SplashScreen.preventAutoHideAsync();
 
-function Validacoes() {
-  const { usuarioContexto, carregando } = useAutenticacao();
-
-  const router = useRouter();
-  const segments = useSegments();
-
-  // Carrega as fontes utilizadas no aplicativo.
+export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     HappyMonkeyRegular: require("../../assets/fonts/HappyMonkey-Regular.ttf"),
     Inter24ptRegular: require("../../assets/fonts/Inter_24pt-Regular.ttf"),
     Inter18Bold: require("../../assets/fonts/Inter_18pt-Bold.ttf"),
   });
 
-  // Aguarda as fontes e a restauração da sessão.
   useEffect(() => {
-    if (fontsLoaded && !carregando) {
+    if (fontsLoaded) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, carregando]);
+  }, [fontsLoaded]);
 
-  // Controla o acesso às páginas públicas e protegidas.
-  useEffect(() => {
-    if (!fontsLoaded || carregando) {
-      return;
-    }
-
-    const grupoProtegido = segments[0] === "(auth)";
-
-    // Usuário não autenticado tentando acessar páginas protegidas.
-    if (!usuarioContexto && grupoProtegido) {
-      router.replace("/" as Href);
-      return;
-    }
-
-    // Usuário autenticado tentando acessar páginas públicas.
-    if (usuarioContexto && !grupoProtegido) {
-      router.replace("/registros" as Href);
-    }
-  }, [usuarioContexto, fontsLoaded, carregando, segments, router]);
-
-  // Evita renderizar as páginas antes de verificar a sessão.
-  if (!fontsLoaded || carregando) {
+  if (!fontsLoaded) {
     return null;
   }
 
@@ -67,17 +36,9 @@ function Validacoes() {
         <Stack.Screen name="sobre" />
         <Stack.Screen name="contato" />
 
-        {/* Grupo de páginas protegidas */}
+        {/* Grupo de páginas do aplicativo */}
         <Stack.Screen name="(auth)" />
       </Stack>
     </SafeAreaProvider>
-  );
-}
-
-export default function RootLayout() {
-  return (
-    <AutenticacaoProvider>
-      <Validacoes />
-    </AutenticacaoProvider>
   );
 }

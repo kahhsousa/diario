@@ -7,43 +7,26 @@ import {
   Alert,
   StyleSheet,
 } from "react-native";
+
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Href } from "expo-router";
-import { updateProfile } from "firebase/auth";
 
-import { UsuarioTipo } from "@/types/Usuario";
-import { useAutenticacao } from "@/hooks/use.Autenticacao";
-import { autenticacao } from "@/services/Firebase";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 
 export default function Cadastro() {
-  // Armazena os dados pessoais do usuário, sem guardar a senha nesse objeto.
-  const [usuario, setUsuario] = useState<UsuarioTipo>({
-    codigo: "",
-    nome: "",
-    email: "",
-  });
-
-  // Armazena a senha somente durante o preenchimento do formulário.
+  const [nome, setNome] = useState("");
+  const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
-
-  // Armazena a confirmação da senha.
   const [confirmarSenha, setConfirmarSenha] = useState("");
-
-  // Controla o estado de envio do formulário.
   const [salvando, setSalvando] = useState(false);
 
-  // Recupera a função responsável pelo cadastro no Firebase.
-  const { criarAutenticacaoUsuario } = useAutenticacao();
-
-  // Valida os campos e realiza o cadastro.
-  async function salvar() {
-    // Impede o envio de campos vazios.
+  // Valida os campos e simula o cadastro.
+  function salvar() {
     if (
-      !usuario.nome.trim() ||
-      !usuario.email.trim() ||
+      !nome.trim() ||
+      !email.trim() ||
       !senha ||
       !confirmarSenha
     ) {
@@ -51,66 +34,36 @@ export default function Cadastro() {
       return;
     }
 
-    // Verifica se as senhas digitadas são iguais.
+    if (!email.includes("@") || !email.includes(".")) {
+      Alert.alert("Atenção", "Digite um e-mail válido.");
+      return;
+    }
+
     if (senha !== confirmarSenha) {
       Alert.alert("Erro", "As senhas não coincidem.");
       return;
     }
 
-    // Evita que o formulário seja enviado repetidamente.
     if (salvando) {
       return;
     }
 
-    try {
-      setSalvando(true);
+    setSalvando(true);
 
-      // Cria a conta utilizando o Firebase Authentication.
-      const retorno = await criarAutenticacaoUsuario(
-        usuario.email.trim(),
-        senha
-      );
-
-      // Interrompe o processo caso o cadastro falhe.
-      if (!retorno.sucesso) {
-        Alert.alert("Erro no cadastro", retorno.mensagem);
-        return;
-      }
-
-      // Recupera o usuário autenticado pelo Firebase.
-      const usuarioFirebase = autenticacao.currentUser;
-
-      // Verifica se existe um usuário autenticado.
-      if (!usuarioFirebase) {
-        Alert.alert(
-          "Conta criada",
-          "Sua conta foi criada, mas não foi possível atualizar o perfil. Tente entrar novamente."
-        );
-        return;
-      }
-
-      // Salva o nome digitado no perfil do usuário no Firebase.
-      await updateProfile(usuarioFirebase, {
-        displayName: usuario.nome.trim(),
-      });
-
-      // Exibe a confirmação do cadastro.
-      Alert.alert(
-        "Cadastro realizado",
-        `Seja bem-vindo(a), ${usuario.nome.trim()}!`
-      );
-    } catch (error) {
-      // Registra o erro para facilitar a identificação de problemas.
-      console.error("Erro ao realizar cadastro:", error);
-
-      Alert.alert(
-        "Atenção",
-        "A conta pode ter sido criada, mas ocorreu um erro ao atualizar o perfil. Verifique sua conexão e tente novamente."
-      );
-    } finally {
-      // Libera o formulário após a tentativa de cadastro.
-      setSalvando(false);
-    }
+    // Simula o cadastro sem criar uma conta real.
+    Alert.alert(
+      "Cadastro de demonstração",
+      `Tudo certo, ${nome.trim()}! O cadastro foi validado, mas os dados não foram salvos em um banco de dados.`,
+      [
+        {
+          text: "Ir para o login",
+          onPress: () => {
+            setSalvando(false);
+            router.replace("/login" as Href);
+          },
+        },
+      ]
+    );
   }
 
   return (
@@ -129,14 +82,13 @@ export default function Cadastro() {
 
         {/* Card principal do cadastro */}
         <View style={estilos.card}>
-          {/* Título e descrição da página */}
           <Text style={estilos.titulo}>CRIAR CONTA</Text>
 
           <Text style={estilos.subtitulo}>
             Cadastre-se para acessar o Diário Digital.
           </Text>
 
-          {/* Campo para o nome completo */}
+          {/* Nome completo */}
           <Text style={estilos.label}>Nome completo</Text>
 
           <TextInput
@@ -144,13 +96,11 @@ export default function Cadastro() {
             placeholder="Digite seu nome"
             placeholderTextColor={Cores.basic}
             autoCapitalize="words"
-            value={usuario.nome}
-            onChangeText={(valor) =>
-              setUsuario({ ...usuario, nome: valor })
-            }
+            value={nome}
+            onChangeText={setNome}
           />
 
-          {/* Campo para o e-mail */}
+          {/* E-mail */}
           <Text style={estilos.label}>E-mail</Text>
 
           <TextInput
@@ -160,13 +110,11 @@ export default function Cadastro() {
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
-            value={usuario.email}
-            onChangeText={(valor) =>
-              setUsuario({ ...usuario, email: valor })
-            }
+            value={email}
+            onChangeText={setEmail}
           />
 
-          {/* Campo para a senha */}
+          {/* Senha */}
           <Text style={estilos.label}>Senha</Text>
 
           <TextInput
@@ -178,7 +126,7 @@ export default function Cadastro() {
             onChangeText={setSenha}
           />
 
-          {/* Campo para confirmar a senha */}
+          {/* Confirmar senha */}
           <Text style={estilos.label}>Confirmar senha</Text>
 
           <TextInput
@@ -190,7 +138,7 @@ export default function Cadastro() {
             onChangeText={setConfirmarSenha}
           />
 
-          {/* Botão para criar a conta */}
+          {/* Botão de cadastro */}
           <Pressable
             onPress={salvar}
             disabled={salvando}
@@ -205,19 +153,21 @@ export default function Cadastro() {
               ]}
             >
               <Text style={estilos.textoBotao}>
-                {salvando ? "Cadastrando..." : "Cadastrar"}
+                Cadastrar
               </Text>
             </LinearGradient>
           </Pressable>
 
-          {/* Link para a página de login */}
+          {/* Link para login */}
           <Pressable
             onPress={() => router.push("/login" as Href)}
             disabled={salvando}
           >
             <Text style={estilos.link}>
               Já possui uma conta?{" "}
-              <Text style={estilos.linkDestaque}>Entrar</Text>
+              <Text style={estilos.linkDestaque}>
+                Entrar
+              </Text>
             </Text>
           </Pressable>
         </View>
@@ -236,13 +186,11 @@ export default function Cadastro() {
 
 // Estilos visuais da tela de cadastro.
 const estilos = StyleSheet.create({
-  // Estrutura principal da tela.
   container: {
     flex: 1,
     backgroundColor: Cores.fundo2,
   },
 
-  // Fundo com gradiente e conteúdo centralizado.
   fundo: {
     flex: 1,
     justifyContent: "center",
@@ -250,7 +198,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 20,
   },
 
-  // Elemento decorativo no topo.
   bolhaTopo: {
     position: "absolute",
     top: -70,
@@ -263,7 +210,6 @@ const estilos = StyleSheet.create({
     opacity: 0.8,
   },
 
-  // Elemento decorativo na parte inferior.
   bolhaBaixo: {
     position: "absolute",
     bottom: -70,
@@ -276,7 +222,6 @@ const estilos = StyleSheet.create({
     opacity: 0.8,
   },
 
-  // Cartão que contém o formulário.
   card: {
     width: "100%",
     backgroundColor: Cores.cards,
@@ -287,7 +232,6 @@ const estilos = StyleSheet.create({
     elevation: 8,
   },
 
-  // Título principal.
   titulo: {
     color: Cores.basic,
     fontSize: Fontes.grande1,
@@ -296,7 +240,6 @@ const estilos = StyleSheet.create({
     marginBottom: 8,
   },
 
-  // Texto abaixo do título.
   subtitulo: {
     color: Cores.basic,
     fontSize: Fontes.medio1,
@@ -306,7 +249,6 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
-  // Identificação dos campos.
   label: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -315,7 +257,6 @@ const estilos = StyleSheet.create({
     marginTop: 12,
   },
 
-  // Aparência dos campos de entrada.
   input: {
     backgroundColor: Cores.fundo1,
     borderWidth: 1,
@@ -329,7 +270,6 @@ const estilos = StyleSheet.create({
     marginBottom: 10,
   },
 
-  // Botão principal de cadastro.
   botao: {
     width: "100%",
     borderRadius: 16,
@@ -339,19 +279,16 @@ const estilos = StyleSheet.create({
     marginTop: 20,
   },
 
-  // Aparência do botão durante o envio.
   botaoDesabilitado: {
     opacity: 0.6,
   },
 
-  // Texto do botão principal.
   textoBotao: {
     color: Cores.basic,
     fontSize: Fontes.medio2,
     fontFamily: Fontes.baseBold,
   },
 
-  // Link para entrar em uma conta existente.
   link: {
     color: Cores.basic,
     textAlign: "center",
@@ -360,7 +297,6 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
   },
 
-  // Destaque do link de login.
   linkDestaque: {
     color: Cores.border2,
     fontFamily: Fontes.baseBold,
