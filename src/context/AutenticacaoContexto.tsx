@@ -1,22 +1,35 @@
 import { UsuarioTipo } from "@/types/Usuario";
 import { autenticacao } from "@/services/Firebase";
+
 import {
   onAuthStateChanged,
   signOut,
-  User,
 } from "firebase/auth";
+
+import type { User } from "firebase/auth";
+
 import {
   createContext,
-  ReactNode,
   useEffect,
   useState,
 } from "react";
 
+import type { ReactNode } from "react";
+
 interface AutenticacaoContextoObjeto {
   usuarioContexto: UsuarioTipo | null;
   carregando: boolean;
-  logarContexto: (dadosUsuario: UsuarioTipo) => Promise<void>;
+  logarContexto: (dadosUsuario: UsuarioTipo) => void;
   deslogarContexto: () => Promise<void>;
+}
+
+// Converte os dados do Firebase para o tipo do projeto.
+function converterUsuario(usuarioFirebase: User): UsuarioTipo {
+  return {
+    codigo: usuarioFirebase.uid,
+    nome: usuarioFirebase.displayName ?? "",
+    email: usuarioFirebase.email ?? "",
+  };
 }
 
 export const AutenticacaoContexto = createContext<
@@ -33,28 +46,22 @@ export function AutenticacaoProvider({
 
   const [carregando, setCarregando] = useState(true);
 
-  // Converte os dados do Firebase para o tipo do projeto.
-  function converterUsuario(usuarioFirebase: User): UsuarioTipo {
-    return {
-      codigo: usuarioFirebase.uid,
-      nome: usuarioFirebase.displayName ?? "",
-      email: usuarioFirebase.email ?? "",
-    };
-  }
-
   // Acompanha a autenticação e a restauração da sessão.
   useEffect(() => {
     const cancelarObservacao = onAuthStateChanged(
       autenticacao,
       (usuarioFirebase) => {
         setUsuarioContexto(
-          usuarioFirebase ? converterUsuario(usuarioFirebase) : null
+          usuarioFirebase
+            ? converterUsuario(usuarioFirebase)
+            : null
         );
 
         setCarregando(false);
       },
       (erro) => {
         console.error("Erro ao verificar autenticação:", erro);
+
         setUsuarioContexto(null);
         setCarregando(false);
       }
@@ -63,15 +70,14 @@ export function AutenticacaoProvider({
     return cancelarObservacao;
   }, []);
 
-  // Atualiza o usuário no contexto após o login.
-  async function logarContexto(dadosUsuario: UsuarioTipo) {
+  // Atualiza o usuário no contexto.
+  function logarContexto(dadosUsuario: UsuarioTipo) {
     setUsuarioContexto(dadosUsuario);
   }
 
   // Encerra a sessão no Firebase.
   async function deslogarContexto() {
     await signOut(autenticacao);
-    setUsuarioContexto(null);
   }
 
   return (

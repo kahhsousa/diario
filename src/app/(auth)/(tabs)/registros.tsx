@@ -4,14 +4,14 @@ import {
   Pressable,
   StyleSheet,
   ScrollView,
+  ActivityIndicator,
 } from "react-native";
 
 import { useCallback, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-
+import MaterialCommunityIcons from "@react-native-vector-icons/material-design-icons";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
@@ -26,51 +26,81 @@ export default function Registros() {
 
   const { usuarioContexto } = useAutenticacao();
 
+  // Identificação do usuário autenticado.
+  const usuarioId = usuarioContexto?.codigo;
+
   const [registros, setRegistros] = useState<RegistroSalvo[]>([]);
+  const [carregandoRegistros, setCarregandoRegistros] = useState(true);
+  const [erroCarregamento, setErroCarregamento] = useState(false);
 
   // Formata a data para o padrão brasileiro.
   function formatarData(data: string) {
-    const [ano, mes, dia] = data.split("-");
+    const partes = data.split("-");
+
+    if (partes.length !== 3) {
+      return data;
+    }
+
+    const [ano, mes, dia] = partes;
 
     return `${dia}/${mes}/${ano}`;
   }
+
+  // Carrega os registros do usuário.
+  const carregarRegistros = useCallback(
+    async (verificarAtivo?: () => boolean) => {
+      setCarregandoRegistros(true);
+      setErroCarregamento(false);
+
+      if (!usuarioId) {
+        if (!verificarAtivo || verificarAtivo()) {
+          setRegistros([]);
+          setCarregandoRegistros(false);
+        }
+
+        return;
+      }
+
+      try {
+        const registrosSalvos = await buscarRegistros(usuarioId);
+
+        if (!verificarAtivo || verificarAtivo()) {
+          setRegistros(registrosSalvos);
+        }
+      } catch (error) {
+        console.error("Erro ao buscar registros:", error);
+
+        if (!verificarAtivo || verificarAtivo()) {
+          setErroCarregamento(true);
+          setRegistros([]);
+        }
+      } finally {
+        if (!verificarAtivo || verificarAtivo()) {
+          setCarregandoRegistros(false);
+        }
+      }
+    },
+    [usuarioId]
+  );
 
   // Carrega os registros sempre que a página recebe foco.
   useFocusEffect(
     useCallback(() => {
       let ativo = true;
 
-      async function carregarRegistros() {
-        if (!usuarioContexto?.codigo) {
-          setRegistros([]);
-          return;
-        }
-
-        try {
-          const registrosSalvos = await buscarRegistros(
-            usuarioContexto.codigo
-          );
-
-          if (ativo) {
-            setRegistros(registrosSalvos);
-          }
-        } catch (error) {
-          console.error("Erro ao buscar registros:", error);
-
-          if (ativo) {
-            setRegistros([]);
-          }
-        }
-      }
-
-      carregarRegistros();
+      void carregarRegistros(() => ativo);
 
       return () => {
         ativo = false;
       };
-    }, [usuarioContexto])
+    }, [carregarRegistros])
   );
-  
+
+  // Tenta carregar os registros novamente.
+  function tentarNovamente() {
+    void carregarRegistros();
+  }
+
   // Abre a página com os detalhes do registro selecionado.
   function visualizarRegistro(registro: RegistroSalvo) {
     router.push({
@@ -122,8 +152,61 @@ export default function Registros() {
             </Text>
           </View>
 
-          {/* Lista de registros */}
-          {registros.length > 0 ? (
+          {/* Carregamento dos registros */}
+          {carregandoRegistros ? (
+            <View style={estilos.cardEstado}>
+              <ActivityIndicator
+                size="large"
+                color={Cores.border2}
+              />
+
+              <Text style={estilos.tituloEstado}>
+                Carregando registros...
+              </Text>
+
+              <Text style={estilos.textoEstado}>
+                Aguarde enquanto buscamos suas experiências.
+              </Text>
+            </View>
+          ) : erroCarregamento ? (
+            /* Mensagem de erro */
+            <View style={estilos.cardEstado}>
+              <MaterialCommunityIcons
+                name="cloud-alert-outline"
+                size={45}
+                color={Cores.basic}
+              />
+
+              <Text style={estilos.tituloEstado}>
+                Não foi possível carregar
+              </Text>
+
+              <Text style={estilos.textoEstado}>
+                Ocorreu um problema ao buscar seus registros.
+                Verifique sua conexão e tente novamente.
+              </Text>
+
+              <Pressable
+                onPress={tentarNovamente}
+                style={({ pressed }) => [
+                  estilos.areaBotao,
+                  pressed && estilos.botaoPressionado,
+                ]}
+              >
+                <LinearGradient
+                  colors={[Cores.border1, Cores.border2]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={estilos.botao}
+                >
+                  <Text style={estilos.textoBotao}>
+                    Tentar novamente
+                  </Text>
+                </LinearGradient>
+              </Pressable>
+            </View>
+          ) : registros.length > 0 ? (
+            /* Lista de registros */
             registros.map((registro) => (
               <View key={registro.id} style={estilos.card}>
                 {/* Data e emoção */}
@@ -370,6 +453,8 @@ const estilos = StyleSheet.create({
 
   areaBotao: {
     marginTop: 2,
+    borderRadius: 14,
+    overflow: "hidden",
   },
 
   botao: {
@@ -425,6 +510,37 @@ const estilos = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
     opacity: 0.85,
+  },
+
+  cardEstado: {
+    backgroundColor: Cores.cards,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: Cores.border2,
+    padding: 25,
+    marginBottom: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 6,
+  },
+
+  tituloEstado: {
+    color: Cores.basic,
+    fontSize: Fontes.medio2,
+    fontFamily: Fontes.baseBold,
+    textAlign: "center",
+    marginTop: 15,
+    marginBottom: 8,
+  },
+
+  textoEstado: {
+    color: Cores.basic,
+    fontSize: Fontes.medio1,
+    fontFamily: Fontes.baseRegular,
+    textAlign: "center",
+    lineHeight: 22,
+    opacity: 0.85,
+    marginBottom: 15,
   },
 
   rodapeContainer: {

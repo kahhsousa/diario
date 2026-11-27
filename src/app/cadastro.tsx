@@ -12,14 +12,14 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, Href } from "expo-router";
 import { updateProfile } from "firebase/auth";
 
-import { UsuarioTipo } from "@/types/Usuario";
+import type { UsuarioTipo } from "@/types/Usuario";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
 import { autenticacao } from "@/services/Firebase";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 
 export default function Cadastro() {
-  // Armazena os dados pessoais do usuário, sem guardar a senha nesse objeto.
+  // Armazena os dados pessoais do usuário.
   const [usuario, setUsuario] = useState<UsuarioTipo>({
     codigo: "",
     nome: "",
@@ -35,43 +35,43 @@ export default function Cadastro() {
   // Controla o estado de envio do formulário.
   const [salvando, setSalvando] = useState(false);
 
-  // Recupera a função responsável pelo cadastro no Firebase.
-  const { criarAutenticacaoUsuario } = useAutenticacao();
+  // Recupera as funções de autenticação.
+  const { criarAutenticacaoUsuario, logarContexto } = useAutenticacao();
 
   // Valida os campos e realiza o cadastro.
   async function salvar() {
-    // Impede o envio de campos vazios.
-    if (
-      !usuario.nome.trim() ||
-      !usuario.email.trim() ||
-      !senha ||
-      !confirmarSenha
-    ) {
+    if (salvando) return;
+
+    const nome = usuario.nome.trim();
+    const email = usuario.email.trim();
+
+    // Verifica se todos os campos foram preenchidos.
+    if (!nome || !email || !senha || !confirmarSenha) {
       Alert.alert("Atenção", "Preencha todos os campos.");
       return;
     }
 
-    // Verifica se as senhas digitadas são iguais.
+    // Verifica se as senhas são iguais.
     if (senha !== confirmarSenha) {
       Alert.alert("Erro", "As senhas não coincidem.");
       return;
     }
 
-    // Evita que o formulário seja enviado repetidamente.
-    if (salvando) {
+    // Verifica o tamanho mínimo da senha.
+    if (senha.length < 6) {
+      Alert.alert(
+        "Senha inválida",
+        "A senha deve ter pelo menos 6 caracteres."
+      );
       return;
     }
 
+    setSalvando(true);
+
     try {
-      setSalvando(true);
-
       // Cria a conta utilizando o Firebase Authentication.
-      const retorno = await criarAutenticacaoUsuario(
-        usuario.email.trim(),
-        senha
-      );
+      const retorno = await criarAutenticacaoUsuario(email, senha);
 
-      // Interrompe o processo caso o cadastro falhe.
       if (!retorno.sucesso) {
         Alert.alert("Erro no cadastro", retorno.mensagem);
         return;
@@ -80,35 +80,47 @@ export default function Cadastro() {
       // Recupera o usuário autenticado pelo Firebase.
       const usuarioFirebase = autenticacao.currentUser;
 
-      // Verifica se existe um usuário autenticado.
       if (!usuarioFirebase) {
         Alert.alert(
           "Conta criada",
-          "Sua conta foi criada, mas não foi possível atualizar o perfil. Tente entrar novamente."
+          "Sua conta foi criada, mas não foi possível recuperar os dados da sessão."
         );
         return;
       }
 
-      // Salva o nome digitado no perfil do usuário no Firebase.
-      await updateProfile(usuarioFirebase, {
-        displayName: usuario.nome.trim(),
-      });
+      // Atualiza o nome de exibição no Firebase Authentication.
+      try {
+        await updateProfile(usuarioFirebase, {
+          displayName: nome,
+        });
 
-      // Exibe a confirmação do cadastro.
-      Alert.alert(
-        "Cadastro realizado",
-        `Seja bem-vindo(a), ${usuario.nome.trim()}!`
-      );
+        // Atualiza os dados do usuário no contexto da aplicação.
+        await logarContexto({
+          codigo: usuarioFirebase.uid,
+          nome,
+          email: usuarioFirebase.email ?? email,
+        });
+
+        Alert.alert(
+          "Cadastro realizado",
+          `Seja bem-vindo(a), ${nome}!`
+        );
+      } catch (error) {
+        console.error("Erro ao atualizar o perfil:", error);
+
+        Alert.alert(
+          "Conta criada",
+          "Sua conta foi criada, mas não foi possível salvar seu nome no perfil. Você poderá atualizar essa informação posteriormente."
+        );
+      }
     } catch (error) {
-      // Registra o erro para facilitar a identificação de problemas.
       console.error("Erro ao realizar cadastro:", error);
 
       Alert.alert(
-        "Atenção",
-        "A conta pode ter sido criada, mas ocorreu um erro ao atualizar o perfil. Verifique sua conexão e tente novamente."
+        "Erro no cadastro",
+        "Não foi possível concluir o cadastro. Verifique sua conexão e tente novamente."
       );
     } finally {
-      // Libera o formulário após a tentativa de cadastro.
       setSalvando(false);
     }
   }
@@ -144,10 +156,12 @@ export default function Cadastro() {
             placeholder="Digite seu nome"
             placeholderTextColor={Cores.basic}
             autoCapitalize="words"
+            autoComplete="name"
             value={usuario.nome}
             onChangeText={(valor) =>
               setUsuario({ ...usuario, nome: valor })
             }
+            editable={!salvando}
           />
 
           {/* Campo para o e-mail */}
@@ -160,10 +174,12 @@ export default function Cadastro() {
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
+            autoComplete="email"
             value={usuario.email}
             onChangeText={(valor) =>
               setUsuario({ ...usuario, email: valor })
             }
+            editable={!salvando}
           />
 
           {/* Campo para a senha */}
@@ -174,8 +190,11 @@ export default function Cadastro() {
             placeholder="Digite sua senha"
             placeholderTextColor={Cores.basic}
             secureTextEntry
+            autoCapitalize="none"
+            autoComplete="new-password"
             value={senha}
             onChangeText={setSenha}
+            editable={!salvando}
           />
 
           {/* Campo para confirmar a senha */}
@@ -186,8 +205,11 @@ export default function Cadastro() {
             placeholder="Confirme sua senha"
             placeholderTextColor={Cores.basic}
             secureTextEntry
+            autoCapitalize="none"
+            autoComplete="new-password"
             value={confirmarSenha}
             onChangeText={setConfirmarSenha}
+            editable={!salvando}
           />
 
           {/* Botão para criar a conta */}
@@ -250,7 +272,7 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 20,
   },
 
-  // Elemento decorativo no topo.
+  // Elemento decorativo superior.
   bolhaTopo: {
     position: "absolute",
     top: -70,
@@ -263,7 +285,7 @@ const estilos = StyleSheet.create({
     opacity: 0.8,
   },
 
-  // Elemento decorativo na parte inferior.
+  // Elemento decorativo inferior.
   bolhaBaixo: {
     position: "absolute",
     bottom: -70,

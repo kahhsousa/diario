@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@react-native-vector-icons/material-design-icons";
+import emailjs from "@emailjs/react-native";
 
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
@@ -24,8 +25,9 @@ export default function Contato() {
   const [email, setEmail] = useState("");
   const [mensagem, setMensagem] = useState("");
   const [tipoContato, setTipoContato] = useState<TipoContato>("duvida");
+  const [enviando, setEnviando] = useState(false);
 
-  function enviarMensagem() {
+  async function enviarMensagem() {
     if (!nome.trim() || !email.trim() || !mensagem.trim()) {
       Alert.alert(
         "Campos incompletos",
@@ -50,21 +52,48 @@ export default function Contato() {
       problema: "Problema técnico",
     };
 
-    Alert.alert(
-      "Mensagem enviada! 💙",
-      `Obrigado por entrar em contato, ${nome.trim()}!\n\nAssunto: ${tipos[tipoContato]}\n\nEsta é uma demonstração do Diário Digital. Nenhuma mensagem foi realmente enviada.`,
-      [
+    setEnviando(true);
+
+    try {
+      await emailjs.send(
+        "diario_digital_gmail",
+        "template_s4vxa4c",
         {
-          text: "Entendi",
-          onPress: () => {
-            setNome("");
-            setEmail("");
-            setMensagem("");
-            setTipoContato("duvida");
-          },
+          nome: nome.trim(),
+          email: email.trim(),
+          tipo: tipos[tipoContato],
+          mensagem: mensagem.trim(),
         },
-      ]
-    );
+        {
+          publicKey: "znTEVOEGcIX3DVkBB",
+        }
+      );
+
+      Alert.alert(
+        "Mensagem enviada! 💙",
+        `Obrigado por entrar em contato, ${nome.trim()}! Sua mensagem foi enviada com sucesso.`,
+        [
+          {
+            text: "Entendi",
+            onPress: () => {
+              setNome("");
+              setEmail("");
+              setMensagem("");
+              setTipoContato("duvida");
+            },
+          },
+        ]
+      );
+    } catch (erro) {
+      console.error("Erro ao enviar mensagem:", erro);
+
+      Alert.alert(
+        "Erro no envio",
+        "Não foi possível enviar sua mensagem. Verifique sua conexão com a internet e tente novamente."
+      );
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -262,11 +291,17 @@ export default function Contato() {
               {/* Botão de envio */}
               <Pressable
                 onPress={enviarMensagem}
+                disabled={enviando}
                 style={({ pressed }) => [
                   estilos.areaBotao,
                   pressed && estilos.botaoPressionado,
+                  enviando && estilos.botaoDesativado,
                 ]}
                 accessibilityRole="button"
+                accessibilityState={{
+                  disabled: enviando,
+                  busy: enviando,
+                }}
               >
                 <LinearGradient
                   colors={[Cores.border1, Cores.border2]}
@@ -275,7 +310,7 @@ export default function Contato() {
                   style={estilos.botao}
                 >
                   <Text style={estilos.textoBotao}>
-                    Enviar mensagem
+                    {enviando ? "Enviando..." : "Enviar mensagem"}
                   </Text>
 
                   <MaterialCommunityIcons
@@ -285,20 +320,6 @@ export default function Contato() {
                   />
                 </LinearGradient>
               </Pressable>
-            </View>
-
-            {/* Aviso de demonstração */}
-            <View style={estilos.aviso}>
-              <MaterialCommunityIcons
-                name="information-outline"
-                size={22}
-                color={Cores.border2}
-              />
-
-              <Text style={estilos.textoAviso}>
-                Esta página está em modo de demonstração. O envio das
-                mensagens é simulado.
-              </Text>
             </View>
 
             {/* Rodapé */}
@@ -549,6 +570,10 @@ const estilos = StyleSheet.create({
     opacity: 0.8,
   },
 
+  botaoDesativado: {
+    opacity: 0.6,
+  },
+
   botao: {
     minHeight: 55,
     flexDirection: "row",
@@ -563,27 +588,6 @@ const estilos = StyleSheet.create({
     color: Cores.basic,
     fontSize: Fontes.medio2,
     fontFamily: Fontes.baseBold,
-  },
-
-  aviso: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: Cores.fundo1,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: Cores.borderInput,
-    padding: 14,
-    marginBottom: 25,
-  },
-
-  textoAviso: {
-    flex: 1,
-    color: Cores.basic,
-    fontSize: Fontes.pequeno,
-    fontFamily: Fontes.baseRegular,
-    lineHeight: 19,
-    opacity: 0.85,
   },
 
   rodape: {
