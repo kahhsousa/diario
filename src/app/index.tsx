@@ -26,7 +26,7 @@ export default function Index() {
         <View style={estilos.cardTitulo}>
           <View style={estilos.logoContainer}>
             <Image
-              source={require("../../assets/images/layout/logoPsicoAcessivel.png")}
+              source={require("../../assets/images/layout/StickerPsicoA.png")}
               style={estilos.logo}
               resizeMode="contain"
             />

@@ -1,8 +1,7 @@
 import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-
+import MaterialCommunityIcons from "@react-native-vector-icons/material-design-icons";
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 
@@ -181,7 +180,7 @@ export default function Sobre() {
           {/* Integrante 1 */}
           <View style={estilos.cardIntegrante}>
             <Image
-              source={require("../../../assets/integrantes/integrante1.jpeg")}
+              source={require("../../../../assets/integrantes/integrante1.jpeg")}
               style={estilos.foto}
             />
 
@@ -205,7 +204,7 @@ export default function Sobre() {
           {/* Integrante 2 */}
           <View style={estilos.cardIntegrante}>
             <Image
-              source={require("../../../assets/integrantes/integrante2.jpeg")}
+              source={require("../../../../assets/integrantes/integrante2.jpeg")}
               style={estilos.foto}
             />
 
@@ -229,7 +228,7 @@ export default function Sobre() {
           {/* Integrante 3 */}
           <View style={estilos.cardIntegrante}>
             <Image
-              source={require("../../../assets/integrantes/integrante3.jpg")}
+              source={require("../../../../assets/integrantes/integrante3.jpg")}
               style={estilos.foto}
             />
 

@@ -1,34 +1,73 @@
 import { useEffect, useState } from "react";
+
 import {
   View,
   Text,
   TextInput,
   Pressable,
-  Alert,
   StyleSheet,
   ScrollView,
-  Switch,
   ActivityIndicator,
+  Image,
 } from "react-native";
+
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import MaterialIcons from "@react-native-vector-icons/material-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { updateProfile } from "firebase/auth";
+
+import {
+  updateProfile,
+  verifyBeforeUpdateEmail,
+} from "firebase/auth";
+
+import {
+  doc,
+  getDoc,
+  setDoc,
+} from "firebase/firestore";
 
 import { Cores } from "@/constants/Cores";
 import { Fontes } from "@/constants/Fontes";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
-import { autenticacao } from "@/services/Firebase";
+import { autenticacao, bancoDados } from "@/services/Firebase";
 
-type PreferenciasPerfil = {
+// Estilos de avatares disponíveis
+const avatares = [
+  {
+    id: "lorelei",
+    nome: "Lorelei",
+  },
+  {
+    id: "adventurer",
+    nome: "Aventureiro",
+  },
+  {
+    id: "pixel-art",
+    nome: "Pixel Art",
+  },
+  {
+    id: "avataaars",
+    nome: "Avataaars",
+  },
+] as const;
+
+type EstiloAvatar = typeof avatares[number]["id"];
+
+type DadosPerfil = {
   apelido: string;
   dataNascimento: string;
-  lembretes: boolean;
-  temaEscuro: boolean;
-  horario: string;
+  avatarEstilo: EstiloAvatar;
+  fotoURL: string;
 };
+
+// Gera a URL do avatar usando o DiceBear
+function gerarAvatar(
+  estilo: EstiloAvatar,
+  identificador: string
+): string {
+  return `https://api.dicebear.com/9.x/${estilo}/png?seed=${encodeURIComponent(identificador)}`;
+}
 
 export default function EditarPerfil() {
   const router = useRouter();
@@ -41,85 +80,121 @@ export default function EditarPerfil() {
 
   // Informações pessoais
   const [nome, setNome] = useState("");
+  const [email, setEmail] = useState("");
   const [apelido, setApelido] = useState("");
   const [dataNascimento, setDataNascimento] = useState("");
 
-  // Preferências
-  const [lembretes, setLembretes] = useState(false);
-  const [temaEscuro, setTemaEscuro] = useState(true);
-  const [horario, setHorario] = useState("20:00");
+  // Avatar
+  const [avatarEstilo, setAvatarEstilo] =
+    useState<EstiloAvatar>("lorelei");
 
   // Estados de carregamento
-  const [carregandoPreferencias, setCarregandoPreferencias] =
-    useState(true);
+  const [carregandoPerfil, setCarregandoPerfil] = useState(true);
   const [salvando, setSalvando] = useState(false);
 
-  // Identifica as preferências de cada usuário
-  const chavePreferencias = usuarioContexto?.codigo
-    ? `diarioDigital:perfil:${usuarioContexto.codigo}`
-    : null;
+  // Mensagens exibidas diretamente na tela
+  const [mensagem, setMensagem] = useState("");
+  const [tipoMensagem, setTipoMensagem] = useState<
+    "sucesso" | "erro" | null
+  >(null);
 
-  // Carrega o nome e as preferências do usuário
+  const usuarioId = usuarioContexto?.codigo;
+
+  // Gera o endereço do avatar selecionado
+  const avatarAtual = usuarioId
+    ? gerarAvatar(avatarEstilo, usuarioId)
+    : "";
+
+  // Carrega as informações do usuário
   useEffect(() => {
     let ativo = true;
 
-    async function carregarPreferencias() {
-      setCarregandoPreferencias(true);
+    async function carregarPerfil() {
+      setCarregandoPerfil(true);
 
       try {
-        if (!chavePreferencias) {
+        if (!usuarioId) {
           return;
         }
 
-        const dadosSalvos =
-          await AsyncStorage.getItem(chavePreferencias);
+        const usuarioFirebase = autenticacao.currentUser;
+
+        if (
+          !usuarioFirebase ||
+          usuarioFirebase.uid !== usuarioId
+        ) {
+          throw new Error("Usuário não identificado.");
+        }
+
+        const referenciaUsuario = doc(
+          bancoDados,
+          "usuarios",
+          usuarioId
+        );
+
+        const documentoUsuario = await getDoc(
+          referenciaUsuario
+        );
 
         if (!ativo) {
           return;
         }
 
         setNome(usuarioContexto?.nome ?? "");
+        setEmail(usuarioFirebase.email ?? "");
 
-        if (!dadosSalvos) {
-          return;
+        if (documentoUsuario.exists()) {
+          const dados = documentoUsuario.data();
+
+          setApelido(
+            typeof dados.apelido === "string"
+              ? dados.apelido
+              : ""
+          );
+
+          setDataNascimento(
+            typeof dados.dataNascimento === "string"
+              ? dados.dataNascimento
+              : ""
+          );
+
+          const estiloSalvo = avatares.find(
+            (avatar) => avatar.id === dados.avatarEstilo
+          );
+
+          const estilo = estiloSalvo?.id ?? "lorelei";
+
+          setAvatarEstilo(estilo);
+        } else {
+          setApelido("");
+          setDataNascimento("");
+          setAvatarEstilo("lorelei");
         }
-
-        const preferencias: PreferenciasPerfil =
-          JSON.parse(dadosSalvos);
-
-        setApelido(preferencias.apelido ?? "");
-        setDataNascimento(preferencias.dataNascimento ?? "");
-        setLembretes(preferencias.lembretes ?? false);
-        setTemaEscuro(preferencias.temaEscuro ?? true);
-        setHorario(preferencias.horario ?? "20:00");
       } catch (erro) {
-        console.error(
-          "Erro ao carregar as preferências:",
-          erro
-        );
+        console.error("Erro ao carregar o perfil:", erro);
 
         if (ativo) {
-          Alert.alert(
-            "Erro",
-            "Não foi possível carregar suas preferências."
+          setTipoMensagem("erro");
+          setMensagem(
+            "Não foi possível carregar as informações do perfil."
           );
         }
       } finally {
         if (ativo) {
-          setCarregandoPreferencias(false);
+          setCarregandoPerfil(false);
         }
       }
     }
 
-    void carregarPreferencias();
+    void carregarPerfil();
 
     return () => {
       ativo = false;
     };
-  }, [chavePreferencias, usuarioContexto?.nome]);
+  }, [usuarioId, usuarioContexto?.nome]);
 
   // Valida a data de nascimento
-  function validarData(data: string) {
+  function validarData(data: string): boolean {
     if (!data.trim()) {
       return true;
     }
@@ -129,54 +204,74 @@ export default function EditarPerfil() {
     }
 
     const [dia, mes, ano] = data.split("/").map(Number);
+
     const dataInformada = new Date(ano, mes - 1, dia);
+
+    const dataAtual = new Date();
+    dataAtual.setHours(23, 59, 59, 999);
 
     return (
       dataInformada.getDate() === dia &&
       dataInformada.getMonth() === mes - 1 &&
       dataInformada.getFullYear() === ano &&
-      dataInformada <= new Date()
+      dataInformada <= dataAtual
     );
   }
 
-  // Valida o horário do lembrete
-  function validarHorario(valor: string) {
-    return /^([01]\d|2[0-3]):[0-5]\d$/.test(valor);
+  // Seleciona outro estilo de avatar
+  function selecionarAvatar(estilo: EstiloAvatar) {
+    if (salvando) {
+      return;
+    }
+
+    setAvatarEstilo(estilo);
+
+    setMensagem("");
+    setTipoMensagem(null);
   }
 
   // Salva as alterações do perfil
   async function salvarAlteracoes() {
-    if (salvando || carregandoPreferencias) {
+    if (salvando || carregandoPerfil) {
       return;
     }
 
+    setMensagem("");
+    setTipoMensagem(null);
+
     if (!nome.trim()) {
-      Alert.alert(
-        "Campo obrigatório",
-        "Informe seu nome para continuar."
-      );
+      setTipoMensagem("erro");
+      setMensagem("Informe seu nome para continuar.");
+      return;
+    }
+
+    if (!email.trim()) {
+      setTipoMensagem("erro");
+      setMensagem("Informe seu e-mail.");
+      return;
+    }
+
+    const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+      email.trim()
+    );
+
+    if (!emailValido) {
+      setTipoMensagem("erro");
+      setMensagem("Informe um endereço de e-mail válido.");
       return;
     }
 
     if (!validarData(dataNascimento)) {
-      Alert.alert(
-        "Data inválida",
+      setTipoMensagem("erro");
+      setMensagem(
         "Informe uma data válida no formato DD/MM/AAAA."
       );
       return;
     }
 
-    if (lembretes && !validarHorario(horario)) {
-      Alert.alert(
-        "Horário inválido",
-        "Informe um horário válido, como 20:00."
-      );
-      return;
-    }
-
-    if (!usuarioContexto?.codigo || !chavePreferencias) {
-      Alert.alert(
-        "Erro",
+    if (!usuarioId || !usuarioContexto) {
+      setTipoMensagem("erro");
+      setMensagem(
         "Não foi possível identificar o usuário conectado."
       );
       return;
@@ -186,11 +281,11 @@ export default function EditarPerfil() {
 
     if (
       !usuarioFirebase ||
-      usuarioFirebase.uid !== usuarioContexto.codigo
+      usuarioFirebase.uid !== usuarioId
     ) {
-      Alert.alert(
-        "Sessão inválida",
-        "Faça login novamente para editar seu perfil."
+      setTipoMensagem("erro");
+      setMensagem(
+        "Sua sessão não foi identificada. Entre novamente."
       );
       return;
     }
@@ -198,48 +293,84 @@ export default function EditarPerfil() {
     setSalvando(true);
 
     try {
-      // Atualiza o nome no Firebase Authentication
+      // Gera o endereço do avatar escolhido
+      const novaFotoURL = gerarAvatar(
+        avatarEstilo,
+        usuarioId
+      );
+
+      // Atualiza o nome e o avatar no Authentication
       await updateProfile(usuarioFirebase, {
         displayName: nome.trim(),
+        photoURL: novaFotoURL,
       });
 
-      // Atualiza os dados do usuário no contexto
-      await logarContexto({
+      // Atualiza o contexto da autenticação
+      logarContexto({
         ...usuarioContexto,
         nome: nome.trim(),
       });
 
-      // Organiza as preferências
-      const preferencias: PreferenciasPerfil = {
+      // Organiza os dados adicionais do perfil
+      const dadosPerfil: DadosPerfil = {
         apelido: apelido.trim(),
         dataNascimento: dataNascimento.trim(),
-        lembretes,
-        temaEscuro,
-        horario: horario.trim(),
+        avatarEstilo,
+        fotoURL: novaFotoURL,
       };
 
-      // Salva as preferências no dispositivo
-      await AsyncStorage.setItem(
-        chavePreferencias,
-        JSON.stringify(preferencias)
+      // Salva os dados no Firestore
+      const referenciaUsuario = doc(
+        bancoDados,
+        "usuarios",
+        usuarioId
       );
 
-      Alert.alert(
-        "Perfil atualizado!",
-        "Suas informações foram salvas com sucesso.",
-        [
-          {
-            text: "OK",
-            onPress: () => router.back(),
-          },
-        ]
+      await setDoc(
+        referenciaUsuario,
+        dadosPerfil,
+        { merge: true }
       );
+
+      // Verifica se o usuário deseja alterar o e-mail
+      const novoEmail = email.trim().toLowerCase();
+
+      if (
+        novoEmail !== usuarioFirebase.email?.toLowerCase()
+      ) {
+        try {
+          await verifyBeforeUpdateEmail(
+            usuarioFirebase,
+            novoEmail
+          );
+
+          setTipoMensagem("sucesso");
+          setMensagem(
+            "Perfil atualizado! Enviamos um link para confirmar seu novo e-mail. O endereço só será alterado após a confirmação."
+          );
+        } catch (erroEmail) {
+          console.error(
+            "Erro ao solicitar alteração do e-mail:",
+            erroEmail
+          );
+
+          setTipoMensagem("erro");
+          setMensagem(
+            "O perfil foi atualizado, mas não foi possível solicitar a alteração do e-mail. Verifique sua conexão e tente novamente."
+          );
+        }
+      } else {
+        setTipoMensagem("sucesso");
+        setMensagem(
+          "Suas informações foram atualizadas com sucesso!"
+        );
+      }
     } catch (erro) {
       console.error("Erro ao salvar o perfil:", erro);
 
-      Alert.alert(
-        "Erro ao salvar",
-        "Não foi possível salvar todas as informações. Verifique sua conexão e tente novamente."
+      setTipoMensagem("erro");
+      setMensagem(
+        "Não foi possível salvar as alterações. Verifique sua conexão e tente novamente."
       );
     } finally {
       setSalvando(false);
@@ -252,33 +383,11 @@ export default function EditarPerfil() {
       return;
     }
 
-    Alert.alert(
-      "Cancelar edição",
-      "Deseja descartar as alterações realizadas?",
-      [
-        {
-          text: "Continuar editando",
-          style: "cancel",
-        },
-        {
-          text: "Descartar",
-          style: "destructive",
-          onPress: () => router.back(),
-        },
-      ]
-    );
+    router.back();
   }
 
-  // A seleção de fotos será implementada posteriormente
-  function alterarFoto() {
-    Alert.alert(
-      "Foto de perfil",
-      "A seleção de imagens será implementada posteriormente."
-    );
-  }
-
-  // Aguarda o carregamento da sessão e das preferências
-  if (carregando || carregandoPreferencias) {
+  // Aguarda o carregamento da sessão e do perfil
+  if (carregando || carregandoPerfil) {
     return (
       <SafeAreaView style={estilos.container}>
         <LinearGradient
@@ -379,54 +488,75 @@ export default function EditarPerfil() {
             </View>
           </View>
 
-          {/* Foto de perfil */}
+          {/* Avatar */}
           <View style={estilos.cardFoto}>
             <View style={estilos.avatar}>
-              <MaterialIcons
-                name="person"
-                size={65}
-                color={Cores.border2}
-              />
-
-              <Pressable
-                onPress={alterarFoto}
-                style={estilos.botaoCamera}
-                accessibilityRole="button"
-                accessibilityLabel="Alterar foto"
-              >
-                <MaterialIcons
-                  name="photo-camera"
-                  size={18}
-                  color={Cores.basic}
+              {avatarAtual ? (
+                <Image
+                  source={{ uri: avatarAtual }}
+                  style={estilos.imagemAvatar}
                 />
-              </Pressable>
+              ) : (
+                <MaterialIcons
+                  name="person"
+                  size={65}
+                  color={Cores.border2}
+                />
+              )}
             </View>
 
             <Text style={estilos.nomeFoto}>
-              Sua foto de perfil
+              Seu avatar
             </Text>
 
             <Text style={estilos.descricaoFoto}>
-              Personalize sua conta
+              Escolha um personagem para representar você.
             </Text>
 
-            <Pressable
-              onPress={alterarFoto}
-              style={({ pressed }) => [
-                estilos.botaoFoto,
-                pressed && estilos.pressionado,
-              ]}
-            >
-              <MaterialIcons
-                name="add-a-photo"
-                size={18}
-                color={Cores.border1}
-              />
+            {/* Opções de avatar */}
+            <View style={estilos.listaAvatares}>
+              {avatares.map((avatar) => {
+                const selecionado =
+                  avatarEstilo === avatar.id;
 
-              <Text style={estilos.textoBotaoFoto}>
-                Alterar foto
-              </Text>
-            </Pressable>
+                return (
+                  <Pressable
+                    key={avatar.id}
+                    onPress={() =>
+                      selecionarAvatar(avatar.id)
+                    }
+                    disabled={salvando}
+                    style={[
+                      estilos.opcaoAvatar,
+                      selecionado &&
+                        estilos.opcaoAvatarSelecionada,
+                    ]}
+                  >
+                    <Image
+                      source={{
+                        uri: gerarAvatar(
+                          avatar.id,
+                          usuarioId ?? "usuario"
+                        ),
+                      }}
+                      style={estilos.imagemOpcaoAvatar}
+                    />
+
+                    <Text style={estilos.textoOpcaoAvatar}>
+                      {avatar.nome}
+                    </Text>
+
+                    {selecionado && (
+                      <MaterialIcons
+                        name="check-circle"
+                        size={19}
+                        color={Cores.border1}
+                      />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
           {/* Informações pessoais */}
@@ -443,6 +573,7 @@ export default function EditarPerfil() {
               </Text>
             </View>
 
+            {/* Nome */}
             <Text style={estilos.label}>
               Nome completo
             </Text>
@@ -462,10 +593,11 @@ export default function EditarPerfil() {
                 onChangeText={setNome}
                 autoCapitalize="words"
                 maxLength={100}
-                accessibilityLabel="Nome completo"
+                editable={!salvando}
               />
             </View>
 
+            {/* Apelido */}
             <Text style={estilos.label}>
               Como deseja ser chamado(a)?
             </Text>
@@ -485,10 +617,11 @@ export default function EditarPerfil() {
                 onChangeText={setApelido}
                 autoCapitalize="words"
                 maxLength={40}
-                accessibilityLabel="Apelido"
+                editable={!salvando}
               />
             </View>
 
+            {/* Data de nascimento */}
             <Text style={estilos.label}>
               Data de nascimento
             </Text>
@@ -508,7 +641,7 @@ export default function EditarPerfil() {
                 onChangeText={setDataNascimento}
                 keyboardType="numeric"
                 maxLength={10}
-                accessibilityLabel="Data de nascimento"
+                editable={!salvando}
               />
             </View>
 
@@ -516,16 +649,12 @@ export default function EditarPerfil() {
               O preenchimento deste campo é opcional.
             </Text>
 
+            {/* E-mail */}
             <Text style={estilos.label}>
               E-mail da conta
             </Text>
 
-            <View
-              style={[
-                estilos.campo,
-                estilos.campoDesabilitado,
-              ]}
-            >
+            <View style={estilos.campo}>
               <MaterialIcons
                 name="mail-outline"
                 size={20}
@@ -534,136 +663,20 @@ export default function EditarPerfil() {
 
               <TextInput
                 style={estilos.input}
-                value={usuarioContexto.email ?? ""}
-                editable={false}
-                placeholder="E-mail não disponível"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="Digite seu e-mail"
                 placeholderTextColor={Cores.basic}
-                accessibilityLabel="E-mail da conta"
-              />
-
-              <MaterialIcons
-                name="lock-outline"
-                size={18}
-                color={Cores.basic}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={150}
+                editable={!salvando}
               />
             </View>
 
             <Text style={estilos.observacao}>
-              O e-mail é exibido apenas para consulta.
-            </Text>
-          </View>
-
-          {/* Preferências */}
-          <View style={estilos.card}>
-            <View style={estilos.tituloSecao}>
-              <MaterialIcons
-                name="tune"
-                size={23}
-                color={Cores.border1}
-              />
-
-              <Text style={estilos.tituloSecaoTexto}>
-                PREFERÊNCIAS
-              </Text>
-            </View>
-
-            <View style={estilos.itemPreferencia}>
-              <View style={estilos.iconePreferencia}>
-                <MaterialIcons
-                  name="notifications-none"
-                  size={24}
-                  color={Cores.border2}
-                />
-              </View>
-
-              <View style={estilos.textoPreferencia}>
-                <Text style={estilos.nomePreferencia}>
-                  Lembretes diários
-                </Text>
-
-                <Text style={estilos.descricaoPreferencia}>
-                  Receber lembretes para registrar seu dia.
-                </Text>
-              </View>
-
-              <Switch
-                value={lembretes}
-                onValueChange={setLembretes}
-                trackColor={{
-                  false: Cores.fundo2,
-                  true: Cores.border2,
-                }}
-                thumbColor={Cores.basic}
-                accessibilityLabel="Lembretes diários"
-              />
-            </View>
-
-            <View style={estilos.separador} />
-
-            <View style={estilos.itemPreferencia}>
-              <View style={estilos.iconePreferencia}>
-                <MaterialIcons
-                  name="dark-mode"
-                  size={24}
-                  color={Cores.border2}
-                />
-              </View>
-
-              <View style={estilos.textoPreferencia}>
-                <Text style={estilos.nomePreferencia}>
-                  Tema escuro
-                </Text>
-
-                <Text style={estilos.descricaoPreferencia}>
-                  Usar a aparência escura do aplicativo.
-                </Text>
-              </View>
-
-              <Switch
-                value={temaEscuro}
-                onValueChange={setTemaEscuro}
-                trackColor={{
-                  false: Cores.fundo2,
-                  true: Cores.border2,
-                }}
-                thumbColor={Cores.basic}
-                accessibilityLabel="Tema escuro"
-              />
-            </View>
-
-            <View style={estilos.separador} />
-
-            <Text style={estilos.label}>
-              Horário do lembrete
-            </Text>
-
-            <View
-              style={[
-                estilos.campo,
-                !lembretes && estilos.campoDesabilitado,
-              ]}
-            >
-              <MaterialIcons
-                name="schedule"
-                size={21}
-                color={Cores.border2}
-              />
-
-              <TextInput
-                style={estilos.input}
-                value={horario}
-                onChangeText={setHorario}
-                placeholder="20:00"
-                placeholderTextColor={Cores.basic}
-                keyboardType="numbers-and-punctuation"
-                maxLength={5}
-                editable={lembretes}
-                accessibilityLabel="Horário do lembrete"
-              />
-            </View>
-
-            <Text style={estilos.observacao}>
-              Ative os lembretes para editar o horário.
+              A alteração do e-mail exige confirmação pelo endereço informado.
             </Text>
           </View>
 
@@ -688,16 +701,42 @@ export default function EditarPerfil() {
             </View>
           </View>
 
+          {/* Mensagem de sucesso ou erro */}
+          {mensagem !== "" && (
+            <View
+              style={[
+                estilos.caixaMensagem,
+                tipoMensagem === "sucesso"
+                  ? estilos.mensagemSucesso
+                  : estilos.mensagemErro,
+              ]}
+            >
+              <MaterialIcons
+                name={
+                  tipoMensagem === "sucesso"
+                    ? "check-circle"
+                    : "error-outline"
+                }
+                size={22}
+                color={Cores.basic}
+              />
+
+              <Text style={estilos.textoMensagem}>
+                {mensagem}
+              </Text>
+            </View>
+          )}
+
           {/* Salvar alterações */}
           <Pressable
             onPress={() => {
               void salvarAlteracoes();
             }}
-            disabled={salvando || carregandoPreferencias}
+            disabled={salvando || carregandoPerfil}
             style={({ pressed }) => [
               estilos.areaBotao,
               pressed && estilos.pressionado,
-              (salvando || carregandoPreferencias) &&
+              (salvando || carregandoPerfil) &&
                 estilos.botaoDesabilitado,
             ]}
           >
@@ -900,20 +939,13 @@ const estilos = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
+    overflow: "hidden",
   },
 
-  botaoCamera: {
-    position: "absolute",
-    right: -4,
-    bottom: 0,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: Cores.fundo2,
-    borderWidth: 1,
-    borderColor: Cores.border2,
-    alignItems: "center",
-    justifyContent: "center",
+  imagemAvatar: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 53,
   },
 
   nomeFoto: {
@@ -928,25 +960,46 @@ const estilos = StyleSheet.create({
     fontFamily: Fontes.baseRegular,
     opacity: 0.8,
     marginTop: 5,
+    textAlign: "center",
   },
 
-  botaoFoto: {
+  listaAvatares: {
+    width: "100%",
     flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: 18,
+  },
+
+  opcaoAvatar: {
+    width: "47%",
+    minHeight: 115,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 5,
+    backgroundColor: Cores.fundo1,
     borderWidth: 1,
-    borderColor: Cores.border1,
-    borderRadius: 14,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    marginTop: 15,
+    borderColor: Cores.borderInput,
+    borderRadius: 15,
+    padding: 9,
   },
 
-  textoBotaoFoto: {
+  opcaoAvatarSelecionada: {
+    borderWidth: 2,
+    borderColor: Cores.border1,
+  },
+
+  imagemOpcaoAvatar: {
+    width: 65,
+    height: 65,
+  },
+
+  textoOpcaoAvatar: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
     fontFamily: Fontes.baseBold,
+    textAlign: "center",
   },
 
   card: {
@@ -1001,10 +1054,6 @@ const estilos = StyleSheet.create({
     paddingVertical: 12,
   },
 
-  campoDesabilitado: {
-    opacity: 0.65,
-  },
-
   observacao: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -1012,49 +1061,6 @@ const estilos = StyleSheet.create({
     opacity: 0.7,
     marginTop: 7,
     lineHeight: 18,
-  },
-
-  itemPreferencia: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
-  },
-
-  iconePreferencia: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    backgroundColor: Cores.fundo1,
-    borderWidth: 1,
-    borderColor: Cores.borderInput,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  textoPreferencia: {
-    flex: 1,
-  },
-
-  nomePreferencia: {
-    color: Cores.basic,
-    fontSize: Fontes.pequeno,
-    fontFamily: Fontes.baseBold,
-  },
-
-  descricaoPreferencia: {
-    color: Cores.basic,
-    fontSize: Fontes.pequeno,
-    fontFamily: Fontes.baseRegular,
-    opacity: 0.8,
-    marginTop: 4,
-    lineHeight: 18,
-  },
-
-  separador: {
-    height: 1,
-    backgroundColor: Cores.borderInput,
-    marginVertical: 4,
   },
 
   cardPrivacidade: {
@@ -1085,6 +1091,33 @@ const estilos = StyleSheet.create({
     fontSize: Fontes.pequeno,
     fontFamily: Fontes.baseRegular,
     opacity: 0.85,
+    lineHeight: 20,
+  },
+
+  caixaMensagem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+
+  mensagemSucesso: {
+    backgroundColor: "#245C46",
+    borderColor: "#70D6A5",
+  },
+
+  mensagemErro: {
+    backgroundColor: "#6A3038",
+    borderColor: "#FF9AA5",
+  },
+
+  textoMensagem: {
+    flex: 1,
+    color: Cores.basic,
+    fontSize: Fontes.pequeno,
+    fontFamily: Fontes.baseRegular,
     lineHeight: 20,
   },
 

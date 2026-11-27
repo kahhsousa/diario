@@ -8,12 +8,12 @@ import {
   Alert,
   StyleSheet,
   ScrollView,
+  ActivityIndicator,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-
+import MaterialCommunityIcons from "@react-native-vector-icons/material-design-icons";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -21,7 +21,7 @@ import DateTimePicker, {
 import {
   useLocalSearchParams,
   useRouter,
-  Href,
+  type Href,
   useFocusEffect,
 } from "expo-router";
 
@@ -54,7 +54,6 @@ export default function Registrar() {
     texto?: string;
   }>();
 
-  // No Firestore, o ID do documento é uma string.
   const idRegistro = parametros.id;
 
   const modoEdicao =
@@ -68,6 +67,11 @@ export default function Registrar() {
 
   const [emocaoSelecionada, setEmocaoSelecionada] = useState("");
   const [mostrarEmocoes, setMostrarEmocoes] = useState(false);
+
+  const [titulo, setTitulo] = useState("");
+  const [registro, setRegistro] = useState("");
+
+  const [salvando, setSalvando] = useState(false);
 
   const emocoesDisponiveis = [
     "Felicidade",
@@ -84,9 +88,6 @@ export default function Registrar() {
     "Outra emoção",
   ];
 
-  const [titulo, setTitulo] = useState("");
-  const [registro, setRegistro] = useState("");
-
   // Limpa os campos para iniciar um novo registro.
   const limparFormulario = useCallback(() => {
     setTitulo("");
@@ -99,46 +100,66 @@ export default function Registrar() {
     setMostrarEmocoes(false);
   }, []);
 
+  // Converte e valida a data recebida pelos parâmetros.
+  function converterData(dataRecebida: string): Date | null {
+    let partes: number[];
+
+    if (dataRecebida.includes("/")) {
+      partes = dataRecebida.split("/").map(Number);
+
+      if (partes.length !== 3) return null;
+
+      const [dia, mes, ano] = partes;
+
+      const dataConvertida = new Date(ano, mes - 1, dia);
+
+      if (
+        dataConvertida.getFullYear() !== ano ||
+        dataConvertida.getMonth() !== mes - 1 ||
+        dataConvertida.getDate() !== dia
+      ) {
+        return null;
+      }
+
+      return dataConvertida;
+    }
+
+    partes = dataRecebida.split("-").map(Number);
+
+    if (partes.length !== 3) return null;
+
+    const [ano, mes, dia] = partes;
+
+    const dataConvertida = new Date(ano, mes - 1, dia);
+
+    if (
+      dataConvertida.getFullYear() !== ano ||
+      dataConvertida.getMonth() !== mes - 1 ||
+      dataConvertida.getDate() !== dia
+    ) {
+      return null;
+    }
+
+    return dataConvertida;
+  }
+
   // Prepara o formulário sempre que a página recebe foco.
   useFocusEffect(
     useCallback(() => {
-      // Sem um ID válido de edição, inicia um formulário novo.
       if (!modoEdicao) {
         limparFormulario();
         return;
       }
 
-      // Preenche os campos com os dados recebidos da tela anterior.
       setTitulo(parametros.titulo ?? "");
       setRegistro(parametros.texto ?? "");
       setEmojiSelecionado(parametros.emoji ?? "");
       setEmocaoSelecionada(parametros.emocao ?? "");
 
-      // Converte a data recebida para um objeto Date.
       if (parametros.data) {
-        let dataConvertida: Date;
+        const dataConvertida = converterData(parametros.data);
 
-        if (parametros.data.includes("/")) {
-          // Formato DD/MM/AAAA.
-          const [dia, mes, ano] = parametros.data
-            .split("/")
-            .map(Number);
-
-          dataConvertida = new Date(ano, mes - 1, dia);
-        } else {
-          // Formato AAAA-MM-DD.
-          const [ano, mes, dia] = parametros.data
-            .split("-")
-            .map(Number);
-
-          dataConvertida = new Date(ano, mes - 1, dia);
-        }
-
-        if (!Number.isNaN(dataConvertida.getTime())) {
-          setData(dataConvertida);
-        } else {
-          setData(new Date());
-        }
+        setData(dataConvertida ?? new Date());
       } else {
         setData(new Date());
       }
@@ -180,8 +201,10 @@ export default function Registrar() {
     setMostrarEmojis(false);
   }
 
-  // Salva um novo registro ou atualiza um existente no Firestore.
+  // Salva um novo registro ou atualiza um existente.
   async function salvarRegistro() {
+    if (salvando) return;
+
     if (
       !emojiSelecionado ||
       !emocaoSelecionada ||
@@ -205,6 +228,15 @@ export default function Registrar() {
       return;
     }
 
+    if (modoEdicao && !idRegistro) {
+      Alert.alert(
+        "Erro",
+        "Não foi possível identificar o registro que será editado."
+      );
+
+      return;
+    }
+
     const dadosRegistro = {
       usuario_id: usuarioContexto.codigo,
       titulo: titulo.trim(),
@@ -219,21 +251,12 @@ export default function Registrar() {
     };
 
     try {
-      // Atualiza um registro existente.
+      setSalvando(true);
+
       if (modoEdicao) {
-        const idAtualizar = parametros.id;
-
-        if (!idAtualizar) {
-          Alert.alert(
-            "Erro",
-            "Não foi possível identificar o registro que será editado."
-          );
-
-          return;
-        }
-
+        // Atualiza um registro existente.
         await atualizarRegistroFirestore(
-          idAtualizar,
+          idRegistro!,
           usuarioContexto.codigo,
           dadosRegistro
         );
@@ -245,19 +268,7 @@ export default function Registrar() {
             {
               text: "OK",
               onPress: () => {
-                // Limpa os campos do formulário.
                 limparFormulario();
-
-                // Remove os parâmetros usados durante a edição.
-                router.setParams({
-                  id: "",
-                  modo: "",
-                  data: "",
-                  emoji: "",
-                  emocao: "",
-                  titulo: "",
-                  texto: "",
-                });
 
                 // Retorna à lista de registros.
                 router.replace("/(auth)/registros" as Href);
@@ -274,7 +285,6 @@ export default function Registrar() {
           "Seu registro foi salvo com sucesso."
         );
 
-        // Limpa os campos após salvar.
         limparFormulario();
       }
     } catch (erro) {
@@ -286,9 +296,11 @@ export default function Registrar() {
       Alert.alert(
         "Erro",
         modoEdicao
-          ? "Não foi possível atualizar seu registro. Tente novamente."
-          : "Não foi possível salvar seu registro. Tente novamente."
+          ? "Não foi possível atualizar seu registro. Verifique sua conexão e tente novamente."
+          : "Não foi possível salvar seu registro. Verifique sua conexão e tente novamente."
       );
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -332,13 +344,17 @@ export default function Registrar() {
           </View>
 
           <View style={estilos.aviso}>
-              <MaterialCommunityIcons
-                name="shield-lock-outline"
-                size={23}
-                color={Cores.border1}
-              />
+            <MaterialCommunityIcons
+              name="shield-lock-outline"
+              size={23}
+              color={Cores.border1}
+            />
+
             <View style={estilos.textoAvisoContainer}>
-              <Text style={estilos.tituloAviso}>Seu espaço pessoal</Text>
+              <Text style={estilos.tituloAviso}>
+                Seu espaço pessoal
+              </Text>
+
               <Text style={estilos.textoAviso}>
                 Registre seus pensamentos no seu próprio ritmo.
               </Text>
@@ -352,13 +368,17 @@ export default function Registrar() {
                 size={22}
                 color={Cores.border1}
               />
+
               <Text style={estilos.tituloSecao}>Quando foi?</Text>
             </View>
 
             <Text style={estilos.label}>Data do registro</Text>
+
             <Pressable
               style={estilos.campoData}
-              onPress={() => setMostrarCalendario(!mostrarCalendario)}
+              onPress={() =>
+                setMostrarCalendario(!mostrarCalendario)
+              }
               accessibilityRole="button"
               accessibilityLabel="Selecionar data do registro"
             >
@@ -367,9 +387,17 @@ export default function Registrar() {
                 size={22}
                 color={Cores.border1}
               />
-              <Text style={estilos.textoData}>{formatarData(data)}</Text>
+
+              <Text style={estilos.textoData}>
+                {formatarData(data)}
+              </Text>
+
               <MaterialCommunityIcons
-                name={mostrarCalendario ? "chevron-up" : "chevron-down"}
+                name={
+                  mostrarCalendario
+                    ? "chevron-up"
+                    : "chevron-down"
+                }
                 size={22}
                 color={Cores.basic}
               />
@@ -395,7 +423,10 @@ export default function Registrar() {
                 size={23}
                 color={Cores.border1}
               />
-              <Text style={estilos.tituloSecao}>Como você está?</Text>
+
+              <Text style={estilos.tituloSecao}>
+                Como você está?
+              </Text>
             </View>
 
             <Text style={estilos.descricaoSecao}>
@@ -419,8 +450,11 @@ export default function Registrar() {
 
               <View style={estilos.textosEmoji}>
                 <Text style={estilos.tituloSeletorEmoji}>
-                  {emojiSelecionado ? "Emoji escolhido" : "Escolher um emoji"}
+                  {emojiSelecionado
+                    ? "Emoji escolhido"
+                    : "Escolher um emoji"}
                 </Text>
+
                 <Text style={estilos.subtituloSeletorEmoji}>
                   Toque aqui para abrir a biblioteca
                 </Text>
@@ -441,7 +475,10 @@ export default function Registrar() {
             />
 
             <Pressable
-              style={[estilos.seletorEmoji, estilos.seletorEmocao]}
+              style={[
+                estilos.seletorEmoji,
+                estilos.seletorEmocao,
+              ]}
               onPress={() => {
                 setMostrarEmojis(false);
                 setMostrarEmocoes(!mostrarEmocoes);
@@ -461,13 +498,18 @@ export default function Registrar() {
                 <Text style={estilos.tituloSeletorEmoji}>
                   {emocaoSelecionada || "Escolher uma emoção"}
                 </Text>
+
                 <Text style={estilos.subtituloSeletorEmoji}>
                   Toque aqui para ver as opções
                 </Text>
               </View>
 
               <MaterialCommunityIcons
-                name={mostrarEmocoes ? "chevron-up" : "chevron-right"}
+                name={
+                  mostrarEmocoes
+                    ? "chevron-up"
+                    : "chevron-right"
+                }
                 size={24}
                 color={Cores.basic}
               />
@@ -480,7 +522,8 @@ export default function Registrar() {
                     key={emocao}
                     style={[
                       estilos.opcaoEmocao,
-                      emocaoSelecionada === emocao && estilos.opcaoEmocaoSelecionada,
+                      emocaoSelecionada === emocao &&
+                        estilos.opcaoEmocaoSelecionada,
                     ]}
                     onPress={() => {
                       setEmocaoSelecionada(emocao);
@@ -489,7 +532,10 @@ export default function Registrar() {
                     accessibilityRole="button"
                     accessibilityLabel={`Selecionar emoção ${emocao}`}
                   >
-                    <Text style={estilos.textoOpcaoEmocao}>{emocao}</Text>
+                    <Text style={estilos.textoOpcaoEmocao}>
+                      {emocao}
+                    </Text>
+
                     {emocaoSelecionada === emocao && (
                       <MaterialCommunityIcons
                         name="check"
@@ -510,10 +556,14 @@ export default function Registrar() {
                 size={22}
                 color={Cores.border1}
               />
-              <Text style={estilos.tituloSecao}>Conte sua história</Text>
+
+              <Text style={estilos.tituloSecao}>
+                Conte sua história
+              </Text>
             </View>
 
             <Text style={estilos.label}>Título</Text>
+
             <TextInput
               style={estilos.input}
               placeholder="Dê um nome para este registro"
@@ -523,9 +573,13 @@ export default function Registrar() {
               maxLength={100}
               returnKeyType="next"
             />
-            <Text style={estilos.contador}>{titulo.length}/100</Text>
+
+            <Text style={estilos.contador}>
+              {titulo.length}/100
+            </Text>
 
             <Text style={estilos.label}>O que aconteceu?</Text>
+
             <TextInput
               style={estilos.inputGrande}
               placeholder="Escreva aqui seus sentimentos, emoções e pensamentos..."
@@ -536,14 +590,29 @@ export default function Registrar() {
               onChangeText={setRegistro}
               maxLength={5000}
             />
-            <Text style={estilos.contador}>{registro.length}/5000</Text>
+
+            <Text style={estilos.contador}>
+              {registro.length}/5000
+            </Text>
           </View>
 
           <Pressable
             onPress={salvarRegistro}
+            disabled={salvando}
+            accessibilityRole="button"
+            accessibilityLabel={
+              salvando
+                ? "Salvando registro"
+                : modoEdicao
+                  ? "Salvar alterações do registro"
+                  : "Salvar registro"
+            }
             style={({ pressed }) => [
               estilos.areaBotao,
-              pressed && estilos.botaoPressionado,
+              pressed &&
+                !salvando &&
+                estilos.botaoPressionado,
+              salvando && estilos.botaoDesabilitado,
             ]}
           >
             <LinearGradient
@@ -552,13 +621,29 @@ export default function Registrar() {
               end={{ x: 1, y: 0 }}
               style={estilos.botao}
             >
-              <MaterialCommunityIcons
-                name={modoEdicao ? "content-save-edit-outline" : "content-save-outline"}
-                size={23}
-                color={Cores.fundo2}
-              />
+              {salvando ? (
+                <ActivityIndicator
+                  size="small"
+                  color={Cores.fundo2}
+                />
+              ) : (
+                <MaterialCommunityIcons
+                  name={
+                    modoEdicao
+                      ? "content-save-edit-outline"
+                      : "content-save-outline"
+                  }
+                  size={23}
+                  color={Cores.fundo2}
+                />
+              )}
+
               <Text style={estilos.textoBotao}>
-                {modoEdicao ? "Salvar alterações" : "Salvar registro"}
+                {salvando
+                  ? "Salvando..."
+                  : modoEdicao
+                    ? "Salvar alterações"
+                    : "Salvar registro"}
               </Text>
             </LinearGradient>
           </Pressable>
@@ -846,6 +931,9 @@ const estilos = StyleSheet.create({
   },
   botaoPressionado: {
     opacity: 0.8,
+  },
+  botaoDesabilitado: {
+    opacity: 0.7,
   },
   botao: {
     width: "100%",

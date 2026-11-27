@@ -8,7 +8,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { AutenticacaoProvider } from "@/context/AutenticacaoContexto";
 import { useAutenticacao } from "@/hooks/use.Autenticacao";
 
-SplashScreen.preventAutoHideAsync();
+// Impede que a tela inicial desapareça antes do carregamento.
+void SplashScreen.preventAutoHideAsync();
 
 function Validacoes() {
   const { usuarioContexto, carregando } = useAutenticacao();
@@ -26,7 +27,7 @@ function Validacoes() {
   // Aguarda as fontes e a restauração da sessão.
   useEffect(() => {
     if (fontsLoaded && !carregando) {
-      SplashScreen.hideAsync();
+      void SplashScreen.hideAsync();
     }
   }, [fontsLoaded, carregando]);
 
@@ -38,6 +39,10 @@ function Validacoes() {
 
     const grupoProtegido = segments[0] === "(auth)";
 
+    console.log("Segmentos:", segments);
+    console.log("Grupo protegido:", grupoProtegido);
+    console.log("Usuário:", usuarioContexto?.codigo);
+
     // Usuário não autenticado tentando acessar páginas protegidas.
     if (!usuarioContexto && grupoProtegido) {
       router.replace("/" as Href);
@@ -46,7 +51,7 @@ function Validacoes() {
 
     // Usuário autenticado tentando acessar páginas públicas.
     if (usuarioContexto && !grupoProtegido) {
-      router.replace("/registros" as Href);
+      router.replace("/(auth)/registrar" as Href);
     }
   }, [usuarioContexto, fontsLoaded, carregando, segments, router]);
 

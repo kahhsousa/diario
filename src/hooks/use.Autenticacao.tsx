@@ -4,6 +4,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
+  sendPasswordResetEmail,
 } from "firebase/auth";
 
 import { autenticacao } from "@/services/Firebase";
@@ -29,7 +30,6 @@ export function useAutenticacao() {
     usuarioContexto,
     carregando,
     logarContexto,
-    deslogarContexto,
   } = autenticacaoContexto;
 
   // Cadastra um novo usuário no Firebase Authentication.
@@ -38,21 +38,18 @@ export function useAutenticacao() {
     senha: string
   ): Promise<ResultadoAutenticacao> => {
     try {
-      // Envia o e-mail e a senha para o Firebase.
       const resultado = await createUserWithEmailAndPassword(
         autenticacao,
         email.trim(),
         senha
       );
 
-      // Retorna a confirmação e o identificador do usuário cadastrado.
       return {
         sucesso: true,
         mensagem: "Cadastro realizado com sucesso!",
         codigo: resultado.user.uid,
       };
     } catch (error) {
-      // Trata erros conhecidos do Firebase.
       if (error instanceof FirebaseError) {
         switch (error.code) {
           case "auth/email-already-in-use":
@@ -76,15 +73,14 @@ export function useAutenticacao() {
           default:
             return {
               sucesso: false,
-              mensagem: `Erro: ${error.message}`,
+              mensagem: "Não foi possível realizar o cadastro. Tente novamente.",
             };
         }
       }
 
-      // Trata erros inesperados.
       return {
         sucesso: false,
-        mensagem: `Erro inesperado: ${String(error)}`,
+        mensagem: "Ocorreu um erro inesperado. Tente novamente.",
       };
     }
   };
@@ -95,24 +91,23 @@ export function useAutenticacao() {
     senha: string
   ): Promise<ResultadoAutenticacao> => {
     try {
-      // Verifica as credenciais no Firebase.
       const resultado = await signInWithEmailAndPassword(
         autenticacao,
         email.trim(),
         senha
       );
 
-      // Retorna a confirmação e o identificador do usuário.
       return {
         sucesso: true,
         mensagem: "Login realizado com sucesso!",
         codigo: resultado.user.uid,
       };
     } catch (error) {
-      // Trata erros conhecidos do Firebase.
       if (error instanceof FirebaseError) {
         switch (error.code) {
           case "auth/invalid-credential":
+          case "auth/user-not-found":
+          case "auth/wrong-password":
             return {
               sucesso: false,
               mensagem: "E-mail ou senha incorretos.",
@@ -133,15 +128,55 @@ export function useAutenticacao() {
           default:
             return {
               sucesso: false,
-              mensagem: `Erro: ${error.message}`,
+              mensagem: "Não foi possível realizar o login. Tente novamente.",
             };
         }
       }
 
-      // Trata erros inesperados.
       return {
         sucesso: false,
-        mensagem: `Erro inesperado: ${String(error)}`,
+        mensagem: "Ocorreu um erro inesperado. Tente novamente.",
+      };
+    }
+  };
+
+  // Envia o e-mail para recuperação de senha.
+  const recuperarSenha = async (
+    email: string
+  ): Promise<ResultadoAutenticacao> => {
+    try {
+      await sendPasswordResetEmail(autenticacao, email.trim());
+
+      return {
+        sucesso: true,
+        mensagem: "E-mail de recuperação enviado com sucesso!",
+      };
+    } catch (error) {
+      if (error instanceof FirebaseError) {
+        switch (error.code) {
+          case "auth/invalid-email":
+            return {
+              sucesso: false,
+              mensagem: "E-mail inválido.",
+            };
+
+          case "auth/too-many-requests":
+            return {
+              sucesso: false,
+              mensagem: "Muitas tentativas. Tente novamente mais tarde.",
+            };
+
+          default:
+            return {
+              sucesso: false,
+              mensagem: "Não foi possível solicitar a recuperação de senha.",
+            };
+        }
+      }
+
+      return {
+        sucesso: false,
+        mensagem: "Ocorreu um erro inesperado. Tente novamente.",
       };
     }
   };
@@ -156,17 +191,16 @@ export function useAutenticacao() {
         mensagem: "Logout realizado com sucesso!",
       };
     } catch (error) {
-      // Retorna uma mensagem caso o logout falhe.
       if (error instanceof FirebaseError) {
         return {
           sucesso: false,
-          mensagem: `Erro ao sair: ${error.message}`,
+          mensagem: "Não foi possível encerrar a sessão.",
         };
       }
 
       return {
         sucesso: false,
-        mensagem: `Erro inesperado: ${String(error)}`,
+        mensagem: "Ocorreu um erro inesperado. Tente novamente.",
       };
     }
   };
@@ -175,9 +209,9 @@ export function useAutenticacao() {
   return {
     criarAutenticacaoUsuario,
     validarUsuario,
+    recuperarSenha,
     deslogar,
     logarContexto,
-    deslogarContexto,
     usuarioContexto,
     carregando,
   };

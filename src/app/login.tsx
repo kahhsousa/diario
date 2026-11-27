@@ -20,14 +20,20 @@ export default function Login() {
   // Armazena o e-mail digitado pelo usuário.
   const [email, setEmail] = useState("");
 
-  // Armazena a senha somente durante o processo de login.
+  // Armazena a senha durante o processo de login.
   const [senha, setSenha] = useState("");
 
-  // Recupera a função de login e o estado de carregamento da autenticação.
-  const { validarUsuario, carregando } = useAutenticacao();
+  // Controla o carregamento do login e da recuperação de senha.
+  const [entrando, setEntrando] = useState(false);
+  const [recuperando, setRecuperando] = useState(false);
+
+  // Recupera as funções de autenticação.
+  const { validarUsuario, recuperarSenha } = useAutenticacao();
 
   // Realiza o login do usuário com o Firebase.
   async function entrar() {
+    if (entrando) return;
+
     // Verifica se os campos obrigatórios foram preenchidos.
     if (!email.trim() || !senha) {
       Alert.alert(
@@ -37,26 +43,63 @@ export default function Login() {
       return;
     }
 
+    setEntrando(true);
+
     try {
-      // Envia as credenciais para o Firebase.
       const retorno = await validarUsuario(email.trim(), senha);
 
-      // Exibe a mensagem caso o login não seja realizado.
       if (!retorno.sucesso) {
         Alert.alert("Falha no login", retorno.mensagem);
-        return;
       }
 
-      // O Firebase atualiza o contexto de autenticação.
-      // O app/_layout.tsx controla o redirecionamento das rotas.
+      // O app/_layout.tsx controla o redirecionamento após a autenticação.
     } catch (error) {
-      // Registra erros inesperados para ajudar na identificação de problemas.
       console.error("Erro ao realizar login:", error);
 
       Alert.alert(
         "Falha no login",
         "Não foi possível entrar. Tente novamente."
       );
+    } finally {
+      setEntrando(false);
+    }
+  }
+
+  // Envia o e-mail de recuperação de senha.
+  async function recuperar() {
+    if (recuperando) return;
+
+    // Verifica se o e-mail foi informado.
+    if (!email.trim()) {
+      Alert.alert(
+        "E-mail obrigatório",
+        "Informe seu e-mail para recuperar a senha."
+      );
+      return;
+    }
+
+    setRecuperando(true);
+
+    try {
+      const retorno = await recuperarSenha(email.trim());
+
+      if (retorno.sucesso) {
+        Alert.alert(
+          "E-mail enviado",
+          "Se o endereço estiver cadastrado, você receberá as instruções para redefinir sua senha."
+        );
+      } else {
+        Alert.alert("Recuperação de senha", retorno.mensagem);
+      }
+    } catch (error) {
+      console.error("Erro ao recuperar senha:", error);
+
+      Alert.alert(
+        "Erro",
+        "Não foi possível solicitar a recuperação de senha. Tente novamente."
+      );
+    } finally {
+      setRecuperando(false);
     }
   }
 
@@ -78,7 +121,7 @@ export default function Login() {
         <View style={estilos.card}>
           {/* Logotipo do aplicativo */}
           <Image
-            source={require("../../assets/images/layout/logoPsicoAcessivel.png")}
+            source={require("../../assets/images/layout/StickerPsicoA.png")}
             style={estilos.logo}
             resizeMode="contain"
           />
@@ -100,8 +143,10 @@ export default function Login() {
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
+            autoComplete="email"
             value={email}
             onChangeText={setEmail}
+            editable={!entrando && !recuperando}
           />
 
           {/* Campo de senha */}
@@ -112,28 +157,29 @@ export default function Login() {
             placeholder="Digite sua senha"
             placeholderTextColor={Cores.basic}
             secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
             value={senha}
             onChangeText={setSenha}
+            editable={!entrando && !recuperando}
+            onSubmitEditing={entrar}
+            returnKeyType="done"
           />
 
-          {/* Link para recuperação de senha */}
+          {/* Recuperação de senha */}
           <Pressable
-            onPress={() =>
-              Alert.alert(
-                "Recuperação de senha",
-                "A recuperação de senha ainda precisa ser implementada."
-              )
-            }
+            onPress={recuperar}
+            disabled={entrando || recuperando}
           >
             <Text style={estilos.esqueciSenha}>
-              Esqueci minha senha
+              {recuperando ? "Enviando..." : "Esqueci minha senha"}
             </Text>
           </Pressable>
 
           {/* Botão para entrar na conta */}
           <Pressable
             onPress={entrar}
-            disabled={carregando}
+            disabled={entrando || recuperando}
           >
             <LinearGradient
               colors={[Cores.border1, Cores.border2]}
@@ -141,42 +187,19 @@ export default function Login() {
               end={{ x: 1, y: 0 }}
               style={[
                 estilos.botao,
-                carregando && estilos.botaoDesabilitado,
+                (entrando || recuperando) && estilos.botaoDesabilitado,
               ]}
             >
               <Text style={estilos.textoBotao}>
-                {carregando ? "Aguarde..." : "Entrar"}
+                {entrando ? "Aguarde..." : "Entrar"}
               </Text>
             </LinearGradient>
-          </Pressable>
-
-          {/* Separador entre as opções de login */}
-          <View style={estilos.separador}>
-            <View style={estilos.linha} />
-
-            <Text style={estilos.textoSeparador}>OU</Text>
-
-            <View style={estilos.linha} />
-          </View>
-
-          {/* Opção de login com Google */}
-          <Pressable
-            style={estilos.botaoGoogle}
-            onPress={() =>
-              Alert.alert(
-                "Login com Google",
-                "A autenticação com Google ainda precisa ser implementada."
-              )
-            }
-          >
-            <Text style={estilos.textoGoogle}>
-              Entrar com Google
-            </Text>
           </Pressable>
 
           {/* Link para a página de cadastro */}
           <Pressable
             onPress={() => router.push("/cadastro" as Href)}
+            disabled={entrando || recuperando}
           >
             <Text style={estilos.link}>
               Ainda não possui uma conta?{" "}
@@ -199,15 +222,12 @@ export default function Login() {
   );
 }
 
-// Estilos visuais da tela de login.
 const estilos = StyleSheet.create({
-  // Estrutura principal da tela.
   container: {
     flex: 1,
     backgroundColor: Cores.fundo2,
   },
 
-  // Fundo com gradiente e conteúdo centralizado.
   fundo: {
     flex: 1,
     justifyContent: "center",
@@ -215,7 +235,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 20,
   },
 
-  // Elemento decorativo no topo.
   bolhaTopo: {
     position: "absolute",
     top: -70,
@@ -229,7 +248,6 @@ const estilos = StyleSheet.create({
     zIndex: 1,
   },
 
-  // Elemento decorativo na parte inferior.
   bolhaBaixo: {
     position: "absolute",
     bottom: -70,
@@ -242,7 +260,6 @@ const estilos = StyleSheet.create({
     opacity: 0.8,
   },
 
-  // Cartão que contém o formulário.
   card: {
     width: "100%",
     backgroundColor: Cores.cards,
@@ -254,7 +271,6 @@ const estilos = StyleSheet.create({
     zIndex: 2,
   },
 
-  // Logotipo do aplicativo.
   logo: {
     width: 90,
     height: 90,
@@ -262,7 +278,6 @@ const estilos = StyleSheet.create({
     marginBottom: 15,
   },
 
-  // Título principal.
   titulo: {
     color: Cores.basic,
     fontSize: Fontes.grande1,
@@ -271,7 +286,6 @@ const estilos = StyleSheet.create({
     marginBottom: 8,
   },
 
-  // Texto abaixo do título.
   subtitulo: {
     color: Cores.basic,
     fontSize: Fontes.medio1,
@@ -281,7 +295,6 @@ const estilos = StyleSheet.create({
     opacity: 0.85,
   },
 
-  // Identificação dos campos.
   label: {
     color: Cores.basic,
     fontSize: Fontes.pequeno,
@@ -290,7 +303,6 @@ const estilos = StyleSheet.create({
     marginTop: 10,
   },
 
-  // Aparência dos campos de entrada.
   input: {
     backgroundColor: Cores.fundo1,
     borderWidth: 1,
@@ -304,7 +316,6 @@ const estilos = StyleSheet.create({
     marginBottom: 10,
   },
 
-  // Link para recuperação de senha.
   esqueciSenha: {
     color: Cores.border2,
     fontSize: Fontes.pequeno,
@@ -313,7 +324,6 @@ const estilos = StyleSheet.create({
     marginBottom: 20,
   },
 
-  // Botão principal.
   botao: {
     width: "100%",
     borderRadius: 16,
@@ -322,55 +332,13 @@ const estilos = StyleSheet.create({
     justifyContent: "center",
   },
 
-  // Aparência do botão enquanto está desabilitado.
   botaoDesabilitado: {
     opacity: 0.6,
   },
 
-  // Texto do botão principal.
   textoBotao: {
     color: Cores.basic,
     fontSize: Fontes.medio2,
-    fontFamily: Fontes.baseBold,
-  },
-
-  // Organização do separador.
-  separador: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 20,
-  },
-
-  // Linhas laterais do separador.
-  linha: {
-    flex: 1,
-    height: 1,
-    backgroundColor: Cores.borderInput,
-  },
-
-  // Texto central do separador.
-  textoSeparador: {
-    color: Cores.basic,
-    fontSize: Fontes.pequeno,
-    fontFamily: Fontes.baseRegular,
-    marginHorizontal: 10,
-  },
-
-  // Botão de login com Google.
-  botaoGoogle: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Cores.basic,
-    borderRadius: 16,
-    paddingVertical: 14,
-    marginBottom: 20,
-  },
-
-  // Texto do botão de login com Google.
-  textoGoogle: {
-    color: Cores.fundo2,
-    fontSize: Fontes.medio1,
     fontFamily: Fontes.baseBold,
   },
 
@@ -380,9 +348,9 @@ const estilos = StyleSheet.create({
     color: Cores.basic,
     fontSize: Fontes.pequeno,
     fontFamily: Fontes.baseRegular,
+    marginTop: 25,
   },
 
-  // Destaque do link de cadastro.
   linkDestaque: {
     color: Cores.border2,
     fontFamily: Fontes.baseBold,
