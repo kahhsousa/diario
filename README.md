@@ -1,56 +1,89 @@
-# Welcome to your Expo app 👋
+# 💜 Psico-Acessível
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+## Sobre o projeto
 
-## Get started
+O **Psico-Acessível** é uma plataforma web desenvolvida como parte do Trabalho de Conclusão de Curso (TCC), com o objetivo de ampliar o acesso à informação sobre saúde mental e promover o autocuidado entre adolescentes e jovens.
 
-1. Install dependencies
+O site reúne conteúdos educativos, orientações, informações sobre profissionais e instituições de apoio, além de oficinas e materiais informativos relacionados ao bem-estar emocional.
 
-   ```bash
-   npm install
-   ```
+## 🎯 Objetivo
 
-2. Start the app
+Disponibilizar informações gratuitas e acessíveis sobre saúde mental, incentivando o conhecimento, a prevenção, o autocuidado e a busca por ajuda profissional.
 
-   ```bash
-   npx expo start
-   ```
+## ✨ Funcionalidades
 
-In the output, you'll find options to open the app in a
+- **Página inicial:** apresentação do projeto e seus recursos.
+- **Biblioteca:** conteúdos informativos sobre diferentes temas relacionados à saúde mental.
+- **Profissionais:** informações sobre profissionais e instituições de apoio.
+- **Profissionais da região:** referências de serviços de atendimento em Campinas, Hortolândia e Sumaré.
+- **Oficinas:** divulgação de atividades e eventos relacionados à saúde mental.
+- **Perguntas e respostas:** esclarecimento de dúvidas sobre diferentes assuntos.
+- **Contato:** formulário para envio de dúvidas, sugestões e mensagens.
+- **Painel administrativo:** gerenciamento dos conteúdos do site, permitindo cadastrar, editar e excluir informações.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## 🛠️ Tecnologias utilizadas
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- React
+- TypeScript
+- HTML5
+- CSS3
+- Vite
+- React Router
+- Firebase Authentication
+- Cloud Firestore
+- EmailJS
 
-## Get a fresh project
+## 💻 Desenvolvimento
 
-When you're ready, run:
+O site foi desenvolvido utilizando React e TypeScript, com estilização por meio de CSS Modules e navegação entre páginas realizada pelo React Router.
+
+O Firebase Authentication é utilizado para autenticação do administrador, enquanto o Cloud Firestore permite armazenar e gerenciar os conteúdos cadastrados no painel administrativo.
+
+O EmailJS é utilizado para possibilitar o envio de mensagens pelo formulário de contato diretamente para o e-mail responsável pelo projeto.
+
+## ▶️ Como executar o projeto
+
+### Pré-requisitos
+
+- Node.js
+- npm
+
+### Instalação
+
+1. Clone o repositório:
 
 ```bash
-npm run reset-project
+git clone URL_DO_REPOSITORIO
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+2. Acesse a pasta do projeto:
 
-### Other setup steps
+```bash
+cd psico-acessivel
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+3. Instale as dependências:
 
-## Learn more
+```bash
+npm install
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+4. Inicie o projeto:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npm run dev
+```
 
-## Join the community
+5. Acesse o endereço disponibilizado pelo Vite no terminal.
 
-Join our community of developers creating universal apps.
+## 🔐 Configuração
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Para executar todas as funcionalidades, é necessário configurar as variáveis de ambiente do Firebase e do EmailJS no arquivo `.env.local`.
+
+As credenciais não devem ser compartilhadas publicamente.
+
+## 👩‍💻 Projeto acadêmico
+
+Desenvolvido como Trabalho de Conclusão de Curso do curso Técnico em Desenvolvimento de Sistemas da ETEC de Hortolândia.
+
+**Ano:** 2026
